@@ -25,6 +25,7 @@ data class GameSnapshot(
     val score: Int = 0,
     val kills: Int = 0,
     val elapsedSeconds: Float = 0f,
+    val matchId: Long = 0L,
     val abilityCooldown: Float = 0f,
     val abilityActive: Boolean = false,
     val paused: Boolean = false,
@@ -61,6 +62,7 @@ class GameEngine {
     private var score = 0
     private var kills = 0
     private var elapsedSeconds = 0f
+    private var matchId = System.nanoTime()
     private var playerCooldown = 0f
     private var abilityCooldown = 0f
     private var abilityActiveSeconds = 0f
@@ -151,6 +153,7 @@ class GameEngine {
         score = 0
         kills = 0
         elapsedSeconds = 0f
+        matchId = System.nanoTime()
         playerCooldown = 0f
         abilityCooldown = 0f
         abilityActiveSeconds = 0f
@@ -281,6 +284,7 @@ class GameEngine {
             score = score,
             kills = kills,
             elapsedSeconds = elapsedSeconds,
+            matchId = matchId,
             abilityCooldown = abilityCooldown,
             abilityActive = abilityActiveSeconds > 0f,
             paused = paused,
