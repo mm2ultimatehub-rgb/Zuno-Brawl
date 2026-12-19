@@ -90,11 +90,8 @@ class GameEngine {
         val previousBrawler = settings.selectedBrawler
         val previousMode = settings.selectedMode
         settings = value.copy(botDifficulty = value.botDifficulty.coerceIn(0.5f, 1.8f))
-        if (previousMode != settings.selectedMode) {
+        if (previousMode != settings.selectedMode || previousBrawler != settings.selectedBrawler) {
             reset()
-        } else if (previousBrawler != settings.selectedBrawler) {
-            playerHp = brawler.maxHealth
-            publish()
         }
     }
 
