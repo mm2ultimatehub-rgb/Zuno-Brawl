@@ -2,7 +2,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_zuno"
-        android:label="ZUNO BRAWL"
+        android:label="ZUNO BRAWL MANAGER"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity
