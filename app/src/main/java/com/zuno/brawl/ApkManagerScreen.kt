@@ -251,6 +251,7 @@ fun ApkManagerScreen() {
     var archiveDialog by remember { mutableStateOf(false) }
     var archiveQuery by remember { mutableStateOf("") }
     var archiveTruncated by remember { mutableStateOf(false) }
+    var libraryQuery by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             busy = true
@@ -315,12 +316,27 @@ fun ApkManagerScreen() {
             Text("KAYITLI APK'LAR", color = Color(0xFF84A0A0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             Text(records.size.toString() + " DOSYA", color = Color(0xFFA3F0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
+        OutlinedTextField(
+            value = libraryQuery,
+            onValueChange = { libraryQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Kitaplıkta ara") },
+            placeholder = { Text("Uygulama adı, paket veya sürüm") }
+        )
+        val visibleRecords = records.filter {
+            it.appLabel.contains(libraryQuery, ignoreCase = true) ||
+                it.packageName.contains(libraryQuery, ignoreCase = true) ||
+                it.versionName.contains(libraryQuery, ignoreCase = true)
+        }
         if (records.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF102124)), shape = RoundedCornerShape(18.dp)) {
                 Text("Henüz APK eklenmedi. İlk dosyanı içe aktararak analiz etmeye başlayabilirsin.", color = Color(0xFF84A0A0), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
+        } else if (visibleRecords.isEmpty()) {
+            Text("Aramana uygun APK bulunamadı.", color = Color(0xFF84A0A0), fontSize = 12.sp)
         }
-        records.forEach { apk ->
+        visibleRecords.forEach { apk ->
             Card(
                 onClick = { selected = apk },
                 colors = CardDefaults.cardColors(containerColor = if (selected?.filePath == apk.filePath) Color(0xFF1A3437) else Color(0xFF102124)),
@@ -342,6 +358,11 @@ fun ApkManagerScreen() {
                     ApkInfoRow("Sürüm", apk.versionName + " (" + apk.versionCode + ")")
                     ApkInfoRow("Minimum SDK", apk.minSdk.toString())
                     ApkInfoRow("Hedef SDK", apk.targetSdk.toString())
+                    ApkInfoRow(
+                        "Bu cihazla uyumluluk",
+                        if (Build.VERSION.SDK_INT >= apk.minSdk) "Minimum Android sürümü karşılanıyor (API ${Build.VERSION.SDK_INT})"
+                        else "Uyumsuz: APK en az API ${apk.minSdk} istiyor; bu cihaz API ${Build.VERSION.SDK_INT}."
+                    )
                     ApkInfoRow("Mimariler", apk.architectures.joinToString().ifBlank { "Native .so bulunamadı" })
                     ApkInfoRow("Dosya boyutu", formatApkSize(apk.sizeBytes))
                     ApkInfoRow("SHA-256", apk.sha256)
