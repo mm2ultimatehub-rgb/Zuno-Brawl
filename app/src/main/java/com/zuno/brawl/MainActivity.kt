@@ -598,7 +598,7 @@ private fun BrawlerScreen(settings: ModSettings, onChange: (ModSettings) -> Unit
 }
 
 @Composable
-private fun BrawlerStat(label: String, value: String) {
+private fun RowScope.BrawlerStat(label: String, value: String) {
     Column(
         modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(PanelRaised).padding(horizontal = 7.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
