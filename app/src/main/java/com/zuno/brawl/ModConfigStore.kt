@@ -17,6 +17,65 @@ internal object ModConfigStore {
     private const val FPS = "visual_fps"
     private const val BOT_DIFFICULTY = "bot_difficulty"
     private const val ALT_SKIN = "alternate_training_skin"
+    private const val PROFILE_NAMES = "saved_practice_profiles"
+
+    fun listProfiles(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getStringSet(PROFILE_NAMES, emptySet())
+            ?.toList()
+            ?.sortedBy { it.lowercase() }
+            ?: emptyList()
+    }
+
+    fun saveProfile(context: Context, rawName: String, settings: ModSettings): Boolean {
+        val name = rawName.trim().take(24)
+        if (name.isBlank()) return false
+
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val names = prefs.getStringSet(PROFILE_NAMES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        names.add(name)
+        prefs.edit()
+            .putBoolean(profileKey(name, AUTO_AIM), settings.autoAim)
+            .putBoolean(profileKey(name, HITBOXES), settings.showHitboxes)
+            .putBoolean(profileKey(name, INVULNERABLE), settings.trainingInvulnerable)
+            .putBoolean(profileKey(name, FPS), settings.showFps)
+            .putFloat(profileKey(name, BOT_DIFFICULTY), settings.botDifficulty.coerceIn(0.5f, 1.8f))
+            .putBoolean(profileKey(name, ALT_SKIN), settings.alternateSkin)
+            .putStringSet(PROFILE_NAMES, names)
+            .apply()
+        return true
+    }
+
+    fun loadProfile(context: Context, name: String): ModSettings? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (name !in listProfiles(context)) return null
+        return ModSettings(
+            autoAim = prefs.getBoolean(profileKey(name, AUTO_AIM), true),
+            showHitboxes = prefs.getBoolean(profileKey(name, HITBOXES), false),
+            trainingInvulnerable = prefs.getBoolean(profileKey(name, INVULNERABLE), false),
+            showFps = prefs.getBoolean(profileKey(name, FPS), true),
+            botDifficulty = prefs.getFloat(profileKey(name, BOT_DIFFICULTY), 1f).coerceIn(0.5f, 1.8f),
+            alternateSkin = prefs.getBoolean(profileKey(name, ALT_SKIN), false)
+        )
+    }
+
+    fun deleteProfile(context: Context, name: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val names = prefs.getStringSet(PROFILE_NAMES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!names.remove(name)) return
+
+        prefs.edit()
+            .remove(profileKey(name, AUTO_AIM))
+            .remove(profileKey(name, HITBOXES))
+            .remove(profileKey(name, INVULNERABLE))
+            .remove(profileKey(name, FPS))
+            .remove(profileKey(name, BOT_DIFFICULTY))
+            .remove(profileKey(name, ALT_SKIN))
+            .putStringSet(PROFILE_NAMES, names)
+            .apply()
+    }
+
+    private fun profileKey(name: String, setting: String): String = "profile.$name.$setting"
 
     fun load(context: Context): ModSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
