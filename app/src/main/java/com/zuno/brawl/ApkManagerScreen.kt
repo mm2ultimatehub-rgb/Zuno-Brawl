@@ -229,10 +229,12 @@ private object ApkAnalyzer {
     }
 
     private fun queryDisplayName(context: Context, uri: Uri): String {
-        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) return cursor.getString(index).orEmpty()
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) return cursor.getString(index).orEmpty()
+                }
             }
         }
         return uri.lastPathSegment.orEmpty()
