@@ -132,66 +132,12 @@ private fun ZunoTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun ZunoApp() {
-    val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(AppTab.Home) }
-    var mods by remember { mutableStateOf(ModConfigStore.load(context)) }
-    val engine = remember { GameEngine() }
-
     Scaffold(
         containerColor = Ink,
         contentWindowInsets = WindowInsets.navigationBars,
-        topBar = { AppHeader() },
-        bottomBar = {
-            NavigationBar(containerColor = Panel, contentColor = MainText) {
-                AppTab.values().forEach { tab ->
-                    val icon = when (tab) {
-                        AppTab.Home -> Icons.Filled.Home
-                        AppTab.Battle -> Icons.Filled.Gamepad
-                        AppTab.Mods -> Icons.Filled.Tune
-                        AppTab.Brawlers -> Icons.Filled.Star
-                        AppTab.Profile -> Icons.Filled.Person
-                    }
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) }
-                    )
-                }
-            }
-        }
+        topBar = { AppHeader() }
     ) { padding ->
-        AnimatedContent(
-            targetState = selectedTab,
-            modifier = Modifier.padding(padding),
-            label = "main_tab"
-        ) { tab ->
-            when (tab) {
-                AppTab.Home -> HomeScreen(
-                    settings = mods,
-                    onSettingsChange = { next ->
-                        mods = next
-                        ModConfigStore.save(context, next)
-                    },
-                    onPlay = { selectedTab = AppTab.Battle },
-                    onMods = { selectedTab = AppTab.Mods },
-                    onBrawlers = { selectedTab = AppTab.Brawlers }
-                )
-                AppTab.Battle -> BattleScreen(engine, mods) { next ->
-                    mods = next
-                    ModConfigStore.save(context, next)
-                }
-                AppTab.Mods -> ModCenter(mods) { next ->
-                    mods = next
-                    ModConfigStore.save(context, next)
-                }
-                AppTab.Brawlers -> BrawlerScreen(mods) { next ->
-                    mods = next
-                    ModConfigStore.save(context, next)
-                }
-                AppTab.Profile -> ProfileScreen()
-            }
-        }
+        ApkManagerScreen()
     }
 }
 
@@ -217,12 +163,12 @@ private fun AppHeader() {
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("ZUNO BRAWL", color = MainText, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 1.2.sp)
-                Text("OFFLINE PLAYTEST", color = MutedText, fontSize = 9.sp, letterSpacing = 2.sp)
+                Text("ZUNO BRAWL MANAGER", color = MainText, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 1.2.sp)
+                Text("APK WORKSPACE", color = MutedText, fontSize = 9.sp, letterSpacing = 2.sp)
             }
         }
         Surface(shape = RoundedCornerShape(50), color = PanelRaised) {
-            Text("ALPHA 0.2.0", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+            Text("MANAGER • 0.3.0", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
 }
