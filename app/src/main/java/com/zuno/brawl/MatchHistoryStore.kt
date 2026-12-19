@@ -16,6 +16,7 @@ internal object MatchHistoryStore {
     private const val BEST_SCORE = "best_score"
     private const val ELIMINATIONS = "total_eliminations"
     private const val TOTAL_SECONDS = "total_seconds"
+    private const val LAST_MATCH_ID = "last_match_id"
 
     fun load(context: Context): MatchStats {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -27,10 +28,12 @@ internal object MatchHistoryStore {
         )
     }
 
-    fun record(context: Context, score: Int, eliminations: Int, seconds: Int) {
+    fun record(context: Context, matchId: Long, score: Int, eliminations: Int, seconds: Int) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong(LAST_MATCH_ID, -1L) == matchId) return
         val previous = load(context)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
+        prefs.edit()
+            .putLong(LAST_MATCH_ID, matchId)
             .putInt(MATCHES, previous.matchesPlayed + 1)
             .putInt(BEST_SCORE, maxOf(previous.bestScore, score.coerceAtLeast(0)))
             .putInt(ELIMINATIONS, previous.totalEliminations + eliminations.coerceAtLeast(0))
