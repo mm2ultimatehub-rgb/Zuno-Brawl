@@ -1,33 +1,38 @@
 # ZUNO BRAWL MANAGER
 
-ZUNO BRAWL MANAGER is an Android-first local APK workspace. It is being developed in the existing `mm2ultimatehub-rgb/Zuno-Brawl` repository.
+ZUNO BRAWL MANAGER is an Android-first, local APK management and inspection workspace in the existing `mm2ultimatehub-rgb/Zuno-Brawl` repository.
 
-## Current implementation (0.3.0)
+## Manager 0.3.1 — implemented
 
-- Native Android app built with Kotlin and Jetpack Compose.
-- APK picker using Android's Storage Access Framework.
-- Large APK files are copied in buffered chunks into the app's private storage; the APK itself is not uploaded to GitHub or a remote service.
-- APK manifest analysis: app label, package name, version name/code, minimum SDK and target SDK.
-- Native library ABI discovery from APK contents.
-- SHA-256 checksum for the complete APK and SHA-256 fingerprints for signing certificates.
-- Local APK library metadata persistence.
-- Export of an imported APK through Android's document picker.
+- Native Android interface built with Kotlin and Jetpack Compose.
+- APK selection through Android Storage Access Framework.
+- Large APK import in buffered 256 KB chunks into private app storage; no APK upload to GitHub or a remote service.
+- Atomic import: temporary file, SHA-256 calculated during copy, final rename only after a complete copy, and cleanup after failure.
+- APK manifest metadata: app label, package name, version name/code, minimum SDK and target SDK.
+- Native ABI discovery.
+- Whole-file SHA-256 and signing-certificate SHA-256 fingerprints.
+- On-device APK library with selection, metadata persistence and deletion.
+- Export through Android's document picker.
+- Read-only APK archive integrity report: manifest/DEX/native counts, uncompressed size, duplicate paths, unsafe paths and structural warnings.
+- Read-only, searchable APK file tree, with path safety filtering and bounded listing (3,000 archive entries / 500 visible matches).
 - Dark turquoise Zuno interface.
 
-## Manager development sequence
+## Build and release
 
-1. **APK workspace** — import, local storage, analysis, library, export. (Initial implementation committed; CI verification pending.)
-2. **APK inspection** — expanded manifest, file tree, resource and native-library inspection, integrity checks.
-3. **Signing workspace** — signing-key management with private-key protection, signature verification and output validation.
-4. **Build workspace** — reproducible build jobs, logs, cancellation, output validation and build history.
-5. **Compatibility and module framework** — declarative module manifests, target/version/hash constraints, dependency checks and safe capability boundaries.
-6. **Patch Center** — added after the Manager foundation is complete, as requested.
+The GitHub Actions workflow runs unit tests, builds an installable debug APK and publishes it as the `Zuno-Brawl-debug` artifact. A signed Release APK is also built and published only when all four repository Actions secrets are configured:
 
-## Important implementation boundary
+- `KEYSTORE` — Base64-encoded keystore file
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
 
-The Manager can analyze, archive, sign and package APKs that the user owns or is authorized to modify. The project does not implement anti-cheat evasion, unauthorized injection, or competitive cheats for a third-party live game. Any third-party integration must stay within documented authorization and supported interfaces.
+The keystore must never be committed to the repository. A successful debug build does not mean a signed release exists; check the workflow artifacts for the signed release artifact.
 
-## Build
+## Scope and safety
+
+This Manager milestone handles APK import, local storage, metadata, read-only archive inspection, export and deletion. It does not rewrite or repackage third-party APKs, modify executable code, inject modules, or bypass app protections. A separate authorized build/signing workflow for user-owned apps can be added as a distinct milestone. The Patch Center remains a later phase, after this Manager foundation.
+
+## Local build
 
 Requirements: JDK 17, Android SDK 35 and Gradle 8.9.
 
@@ -36,5 +41,3 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 gradle :app:assembleRelease
 ```
-
-The GitHub Actions workflow uploads a debug APK. It uploads a signed release APK when the repository has all four signing secrets configured: `KEYSTORE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. The keystore must never be committed to the repository.
