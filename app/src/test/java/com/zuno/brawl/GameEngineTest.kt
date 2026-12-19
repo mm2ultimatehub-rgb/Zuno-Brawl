@@ -88,4 +88,42 @@ class GameEngineTest {
         assertTrue(engine.state.value.abilityCooldown > 0f)
     }
 
+    @Test
+    fun timedModeCompletesAtNinetySeconds() {
+        val engine = GameEngine()
+        engine.configure(ModSettings(selectedMode = "time_attack", trainingInvulnerable = true))
+        repeat(1900) { engine.update(0.05f) }
+        assertTrue(engine.state.value.gameOver)
+        assertTrue(engine.state.value.matchWon)
+        assertEquals(90f, engine.state.value.elapsedSeconds, 0.0001f)
+    }
+
+    @Test
+    fun targetRangeSuppressesBotFireAndPlayerDamage() {
+        val engine = GameEngine()
+        engine.configure(ModSettings(selectedMode = "target_range"))
+        repeat(160) { engine.update(0.05f) }
+        assertFalse(engine.state.value.gameOver)
+        assertTrue(engine.state.value.bullets.none { !it.playerOwned })
+        assertEquals(95, engine.state.value.playerHp)
+    }
+
+    @Test
+    fun changingPracticeModeStartsANewRound() {
+        val engine = GameEngine()
+        val previousMatch = engine.state.value.matchId
+        engine.update(0.05f)
+        engine.configure(ModSettings(selectedMode = "time_attack"))
+        assertTrue(engine.state.value.matchId != previousMatch)
+        assertEquals(0f, engine.state.value.elapsedSeconds, 0.0001f)
+        assertFalse(engine.state.value.gameOver)
+    }
+
+    @Test
+    fun gameModeCatalogHasThreeDistinctModes() {
+        assertEquals(3, GameModeCatalog.all.map { it.id }.toSet().size)
+        assertEquals(90, GameModeCatalog.byId("time_attack").timeLimitSeconds)
+        assertFalse(GameModeCatalog.byId("target_range").botsAttack)
+    }
+
 }
