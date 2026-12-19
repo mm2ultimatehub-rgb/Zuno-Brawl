@@ -19,6 +19,7 @@ internal object ModConfigStore {
     private const val ALT_SKIN = "alternate_training_skin"
     private const val SELECTED_BRAWLER = "selected_brawler"
     private const val SELECTED_MODE = "selected_mode"
+    private const val SELECTED_MAP = "selected_map"
     private const val PROFILE_NAMES = "saved_practice_profiles"
 
     fun listProfiles(context: Context): List<String> {
@@ -45,6 +46,7 @@ internal object ModConfigStore {
             .putBoolean(profileKey(name, ALT_SKIN), settings.alternateSkin)
             .putString(profileKey(name, SELECTED_BRAWLER), settings.selectedBrawler)
             .putString(profileKey(name, SELECTED_MODE), settings.selectedMode)
+            .putString(profileKey(name, SELECTED_MAP), settings.selectedMap)
             .putStringSet(PROFILE_NAMES, names)
             .apply()
         return true
@@ -61,7 +63,8 @@ internal object ModConfigStore {
             botDifficulty = prefs.getFloat(profileKey(name, BOT_DIFFICULTY), 1f).coerceIn(0.5f, 1.8f),
             alternateSkin = prefs.getBoolean(profileKey(name, ALT_SKIN), false),
             selectedBrawler = prefs.getString(profileKey(name, SELECTED_BRAWLER), "nova") ?: "nova",
-            selectedMode = prefs.getString(profileKey(name, SELECTED_MODE), "survival") ?: "survival"
+            selectedMode = prefs.getString(profileKey(name, SELECTED_MODE), "survival") ?: "survival",
+            selectedMap = prefs.getString(profileKey(name, SELECTED_MAP), "yard") ?: "yard"
         )
     }
 
@@ -79,6 +82,7 @@ internal object ModConfigStore {
             .remove(profileKey(name, ALT_SKIN))
             .remove(profileKey(name, SELECTED_BRAWLER))
             .remove(profileKey(name, SELECTED_MODE))
+            .remove(profileKey(name, SELECTED_MAP))
             .putStringSet(PROFILE_NAMES, names)
             .apply()
     }
@@ -95,7 +99,8 @@ internal object ModConfigStore {
             botDifficulty = prefs.getFloat(BOT_DIFFICULTY, 1f).coerceIn(0.5f, 1.8f),
             alternateSkin = prefs.getBoolean(ALT_SKIN, false),
             selectedBrawler = prefs.getString(SELECTED_BRAWLER, "nova") ?: "nova",
-            selectedMode = prefs.getString(SELECTED_MODE, "survival") ?: "survival"
+            selectedMode = prefs.getString(SELECTED_MODE, "survival") ?: "survival",
+            selectedMap = prefs.getString(SELECTED_MAP, "yard") ?: "yard"
         )
     }
 
@@ -110,6 +115,7 @@ internal object ModConfigStore {
             .putBoolean(ALT_SKIN, settings.alternateSkin)
             .putString(SELECTED_BRAWLER, settings.selectedBrawler)
             .putString(SELECTED_MODE, settings.selectedMode)
+            .putString(SELECTED_MAP, settings.selectedMap)
             .apply()
     }
 
@@ -124,6 +130,7 @@ internal object ModConfigStore {
             .remove(ALT_SKIN)
             .remove(SELECTED_BRAWLER)
             .remove(SELECTED_MODE)
+            .remove(SELECTED_MAP)
             .apply()
         return ModSettings()
     }
