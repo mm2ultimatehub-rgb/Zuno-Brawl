@@ -47,6 +47,12 @@ class ApkArchiveInspectorTest {
         }
     }
 
+    @Test fun flagsUnsafeArchivePaths() {
+        val report = ApkArchiveInspector.inspect(zip("AndroidManifest.xml", "../outside.txt"))
+        assertFalse(report.isStructurallyPlausible)
+        assertTrue(report.unsafeEntries.contains("../outside.txt"))
+    }
+
     @Test fun rejectsMissingFile() {
         try {
             ApkArchiveInspector.inspect(File("/path/that/does/not/exist.apk"))
