@@ -1,0 +1,332 @@
+package com.zuno.brawl
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+private data class ApkAnalysis(
+    val fileName: String,
+    val filePath: String,
+    val appLabel: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val architectures: List<String>,
+    val certificateSha256: List<String>,
+    val sha256: String,
+    val sizeBytes: Long,
+    val analyzedAt: Long
+)
+
+private object ApkLibrary {
+    private const val PREFS = "zuno_apk_library"
+    private const val KEY = "items"
+
+    fun load(context: Context): List<ApkAnalysis> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                ApkAnalysis(
+                    fileName = item.getString("fileName"),
+                    filePath = item.getString("filePath"),
+                    appLabel = item.getString("appLabel"),
+                    packageName = item.getString("packageName"),
+                    versionName = item.getString("versionName"),
+                    versionCode = item.getLong("versionCode"),
+                    minSdk = item.getInt("minSdk"),
+                    targetSdk = item.getInt("targetSdk"),
+                    architectures = item.getJSONArray("architectures").toStringList(),
+                    certificateSha256 = item.getJSONArray("certificateSha256").toStringList(),
+                    sha256 = item.getString("sha256"),
+                    sizeBytes = item.getLong("sizeBytes"),
+                    analyzedAt = item.getLong("analyzedAt")
+                )
+            }.filter { File(it.filePath).exists() }
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, records: List<ApkAnalysis>) {
+        val array = JSONArray()
+        records.forEach { record ->
+            array.put(JSONObject().apply {
+                put("fileName", record.fileName)
+                put("filePath", record.filePath)
+                put("appLabel", record.appLabel)
+                put("packageName", record.packageName)
+                put("versionName", record.versionName)
+                put("versionCode", record.versionCode)
+                put("minSdk", record.minSdk)
+                put("targetSdk", record.targetSdk)
+                put("architectures", JSONArray(record.architectures))
+                put("certificateSha256", JSONArray(record.certificateSha256))
+                put("sha256", record.sha256)
+                put("sizeBytes", record.sizeBytes)
+                put("analyzedAt", record.analyzedAt)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+    }
+
+    private fun JSONArray.toStringList(): List<String> =
+        (0 until length()).mapNotNull { index -> optString(index).takeIf { it.isNotBlank() } }
+}
+
+private object ApkAnalyzer {
+    suspend fun importAndAnalyze(context: Context, uri: Uri): ApkAnalysis = withContext(Dispatchers.IO) {
+        val folder = File(context.filesDir, "apk-library").apply { mkdirs() }
+        val name = queryDisplayName(context, uri).ifBlank { "imported-" + System.currentTimeMillis() + ".apk" }
+        require(name.endsWith(".apk", ignoreCase = true)) { "Seçilen dosya APK değil. Lütfen .apk dosyası seç." }
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val destination = File(folder, System.currentTimeMillis().toString() + "-" + safeName)
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            destination.outputStream().buffered().use { output ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                }
+            }
+        } ?: error("Dosya okunamadı.")
+        try {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val packageInfo = context.packageManager.getPackageArchiveInfo(destination.absolutePath, flags)
+                ?: error("APK manifesti okunamadı veya dosya geçerli bir APK değil.")
+            val appInfo = packageInfo.applicationInfo
+            appInfo?.sourceDir = destination.absolutePath
+            appInfo?.publicSourceDir = destination.absolutePath
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageInfo.signingInfo?.apkContentsSigners?.toList().orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                packageInfo.signatures?.toList().orEmpty()
+            }
+            val certs = signatures.map { signature ->
+                MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                    .joinToString("") { byte -> "%02X".format(byte) }
+            }
+            val abis = mutableSetOf<String>()
+            ZipFile(destination).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val path = entries.nextElement().name
+                    if (path.startsWith("lib/")) {
+                        val parts = path.split("/")
+                        if (parts.size >= 3 && parts[1].isNotBlank()) abis += parts[1]
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+            ApkAnalysis(
+                fileName = safeName,
+                filePath = destination.absolutePath,
+                appLabel = appInfo?.loadLabel(context.packageManager)?.toString().orEmpty().ifBlank { packageInfo.packageName },
+                packageName = packageInfo.packageName,
+                versionName = packageInfo.versionName ?: "—",
+                versionCode = versionCode,
+                minSdk = appInfo?.minSdkVersion ?: 0,
+                targetSdk = appInfo?.targetSdkVersion ?: 0,
+                architectures = abis.sorted(),
+                certificateSha256 = certs,
+                sha256 = digest.digest().joinToString("") { byte -> "%02X".format(byte) },
+                sizeBytes = destination.length(),
+                analyzedAt = System.currentTimeMillis()
+            )
+        } catch (error: Throwable) {
+            destination.delete()
+            throw error
+        }
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) return cursor.getString(index).orEmpty()
+            }
+        }
+        return uri.lastPathSegment.orEmpty()
+    }
+}
+
+@Composable
+fun ApkManagerScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val records = remember { mutableStateListOf<ApkAnalysis>().apply { addAll(ApkLibrary.load(context)) } }
+    var selected by remember { mutableStateOf<ApkAnalysis?>(records.firstOrNull()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            message = "APK cihazda kopyalanıyor ve analiz ediliyor…"
+            scope.launch {
+                val result = runCatching { ApkAnalyzer.importAndAnalyze(context, uri) }
+                result.onSuccess { apk ->
+                    records.removeAll { it.sha256 == apk.sha256 }
+                    records.add(0, apk)
+                    ApkLibrary.save(context, records)
+                    selected = apk
+                    message = "APK başarıyla içe aktarıldı ve analiz edildi."
+                }.onFailure { error ->
+                    message = error.message ?: "APK işlenirken bilinmeyen bir hata oluştu."
+                }
+                busy = false
+            }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
+        val apk = selected
+        if (uri != null && apk != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        File(apk.filePath).inputStream().use { input ->
+                            context.contentResolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
+                                ?: error("Hedef dosya açılamadı.")
+                        }
+                    }
+                }
+                message = if (result.isSuccess) "APK dışa aktarıldı." else (result.exceptionOrNull()?.message ?: "Dışa aktarma başarısız.")
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF081416)).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("ZUNO APK MANAGER", color = Color(0xFFA3F0F0), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("APK kitaplığın.", color = Color(0xFFE6F2F2), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Dosyalar cihazında işlenir. APK içeriği sunucuya veya GitHub'a yüklenmez.", color = Color(0xFF84A0A0), fontSize = 12.sp, lineHeight = 18.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF102124)), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("APK İÇE AKTAR", color = Color(0xFFA3F0F0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Android dosya seçicisinden bir APK seç. Manager dosyayı özel alanına kopyalar, SHA-256 özetini hesaplar ve manifest bilgilerini okur.", color = Color(0xFF84A0A0), fontSize = 12.sp, lineHeight = 18.sp)
+                Button(
+                    onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA3F0F0), contentColor = Color(0xFF081416))
+                ) { Text("APK DOSYASI SEÇ", fontWeight = FontWeight.Black) }
+                if (busy) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(color = Color(0xFFA3F0F0), modifier = Modifier.height(20.dp))
+                    Text("Dosya analiz ediliyor…", color = Color(0xFFA3F0F0), fontSize = 12.sp)
+                }
+                message?.let { Text(it, color = Color(0xFFA3F0F0), fontSize = 11.sp) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Text("KAYITLI APK'LAR", color = Color(0xFF84A0A0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Text(records.size.toString() + " DOSYA", color = Color(0xFFA3F0F0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        if (records.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF102124)), shape = RoundedCornerShape(18.dp)) {
+                Text("Henüz APK eklenmedi. İlk dosyanı içe aktararak analiz etmeye başlayabilirsin.", color = Color(0xFF84A0A0), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+            }
+        }
+        records.forEach { apk ->
+            Card(
+                onClick = { selected = apk },
+                colors = CardDefaults.cardColors(containerColor = if (selected?.filePath == apk.filePath) Color(0xFF1A3437) else Color(0xFF102124)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(apk.appLabel, color = Color(0xFFE6F2F2), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(apk.packageName, color = Color(0xFF84A0A0), fontSize = 10.sp)
+                    Text("Sürüm " + apk.versionName + " (" + apk.versionCode + ")  •  " + formatApkSize(apk.sizeBytes), color = Color(0xFFA3F0F0), fontSize = 10.sp)
+                }
+            }
+        }
+        selected?.let { apk ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF102124)), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("APK ANALİZ RAPORU", color = Color(0xFFA3F0F0), fontWeight = FontWeight.Black, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                    ApkInfoRow("Uygulama", apk.appLabel)
+                    ApkInfoRow("Paket", apk.packageName)
+                    ApkInfoRow("Sürüm", apk.versionName + " (" + apk.versionCode + ")")
+                    ApkInfoRow("Minimum SDK", apk.minSdk.toString())
+                    ApkInfoRow("Hedef SDK", apk.targetSdk.toString())
+                    ApkInfoRow("Mimariler", apk.architectures.joinToString().ifBlank { "Native .so bulunamadı" })
+                    ApkInfoRow("Dosya boyutu", formatApkSize(apk.sizeBytes))
+                    ApkInfoRow("SHA-256", apk.sha256)
+                    ApkInfoRow("İmza SHA-256", apk.certificateSha256.joinToString("\n").ifBlank { "İmza sertifikası okunamadı" })
+                    OutlinedButton(onClick = { exporter.launch(apk.fileName) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("APK'YI DIŞA AKTAR")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun ApkInfoRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, color = Color(0xFF84A0A0), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color(0xFFE6F2F2), fontSize = 11.sp, lineHeight = 16.sp)
+        Divider(color = Color(0xFF1B2C2E))
+    }
+}
+
+private fun formatApkSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
