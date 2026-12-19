@@ -121,24 +121,33 @@ private object ApkLibrary {
 
 private object ApkAnalyzer {
     suspend fun importAndAnalyze(context: Context, uri: Uri): ApkAnalysis = withContext(Dispatchers.IO) {
-        val folder = File(context.filesDir, "apk-library").apply { mkdirs() }
+        val folder = File(context.filesDir, "apk-library").apply { check(mkdirs() || isDirectory) { "APK kitaplığı oluşturulamadı." } }
         val name = queryDisplayName(context, uri).ifBlank { "imported-" + System.currentTimeMillis() + ".apk" }
         require(name.endsWith(".apk", ignoreCase = true)) { "Seçilen dosya APK değil. Lütfen .apk dosyası seç." }
         val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
-        val destination = File(folder, System.currentTimeMillis().toString() + "-" + safeName)
-        val digest = MessageDigest.getInstance("SHA-256")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            destination.outputStream().buffered().use { output ->
-                val buffer = ByteArray(1024 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
-                }
-            }
-        } ?: error("Dosya okunamadı.")
+        val token = System.currentTimeMillis().toString() + "-" + java.util.UUID.randomUUID().toString().take(8)
+        val destination = File(folder, token + "-" + safeName)
+        val temporary = File(folder, ".$token.part")
         try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var copied = 0L
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                temporary.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        copied += count
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                }
+            } ?: error("Dosya okunamadı.")
+            require(copied > 0L) { "Seçilen APK dosyası boş." }
+            check(temporary.renameTo(destination)) { "Geçici APK dosyası güvenli biçimde kaydedilemedi." }
+
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else {
                 @Suppress("DEPRECATION")
                 PackageManager.GET_SIGNATURES
@@ -189,6 +198,8 @@ private object ApkAnalyzer {
         } catch (error: Throwable) {
             destination.delete()
             throw error
+        } finally {
+            temporary.delete()
         }
     }
 
