@@ -170,7 +170,7 @@ private fun AppHeader() {
             }
         }
         Surface(shape = RoundedCornerShape(50), color = PanelRaised) {
-            Text("MANAGER • 0.3.1", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+            Text("MANAGER • 0.3.2", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
 }
