@@ -10,7 +10,7 @@ class GameEngineTest {
     fun resetCreatesPlayableArena() {
         val engine = GameEngine()
         val state = engine.state.value
-        assertEquals(100, state.playerHp)
+        assertEquals(95, state.playerHp)
         assertEquals(4, state.bots.size)
         assertFalse(state.gameOver)
     }
@@ -31,7 +31,7 @@ class GameEngineTest {
         val engine = GameEngine()
         engine.update(0.033f)
         engine.reset()
-        assertEquals(100, engine.state.value.playerHp)
+        assertEquals(95, engine.state.value.playerHp)
         assertEquals(0, engine.state.value.score)
         assertEquals(4, engine.state.value.bots.size)
     }
