@@ -1,6 +1,9 @@
 package com.zuno.brawl
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -377,6 +380,43 @@ fun ApkManagerScreen() {
                         enabled = !busy && File(apk.filePath).exists(),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("APK DOSYA AĞACINI GÖR") }
+                    OutlinedButton(
+                        onClick = {
+                            val source = File(apk.filePath)
+                            if (!source.isFile) {
+                                message = "APK dosyası artık kitaplıkta bulunmuyor."
+                            } else {
+                                runCatching {
+                                    val currentHash = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
+                                        .joinToString("") { byte -> "%02X".format(byte) }
+                                    check(currentHash.equals(apk.sha256, ignoreCase = true)) {
+                                        "APK dosyası içe aktarıldıktan sonra değişmiş. Güvenlik için kurulum durduruldu."
+                                    }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                        !context.packageManager.canRequestPackageInstalls()
+                                    ) {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                        )
+                                        message = "Bu uygulama için bilinmeyen kaynaklardan yükleme iznini aç, sonra tekrar Kur'a dokun."
+                                    } else {
+                                        val contentUri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.files",
+                                            source
+                                        )
+                                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(contentUri, "application/vnd.android.package-archive")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(installIntent)
+                                        message = "Android paket yükleyicisi açıldı. Kurulumu sistem ekranından tamamla."
+                                    }
+                                }.onFailure { message = it.message ?: "Kurulum başlatılamadı." }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("APK'YI KUR") }
                     OutlinedButton(onClick = { exporter.launch(apk.fileName) }, modifier = Modifier.fillMaxWidth()) {
                         Text("APK'YI DIŞA AKTAR")
                     }
