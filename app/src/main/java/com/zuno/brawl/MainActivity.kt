@@ -1,6 +1,7 @@
 package com.zuno.brawl
 
 import android.os.Bundle
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -123,8 +124,9 @@ private fun ZunoTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun ZunoApp() {
+    val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(AppTab.Home) }
-    var mods by remember { mutableStateOf(ModSettings()) }
+    var mods by remember { mutableStateOf(ModConfigStore.load(context)) }
     val engine = remember { GameEngine() }
 
     Scaffold(
@@ -161,7 +163,10 @@ private fun ZunoApp() {
                     onMods = { selectedTab = AppTab.Mods }
                 )
                 AppTab.Battle -> BattleScreen(engine, mods)
-                AppTab.Mods -> ModCenter(mods) { mods = it }
+                AppTab.Mods -> ModCenter(mods) { next ->
+                    mods = next
+                    ModConfigStore.save(context, next)
+                }
                 AppTab.Profile -> ProfileScreen()
             }
         }
