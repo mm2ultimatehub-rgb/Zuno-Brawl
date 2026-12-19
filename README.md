@@ -1,46 +1,45 @@
 # ZUNO BRAWL
 
-ZUNO BRAWL is an original, standalone Android arena brawler prototype. It takes broad inspiration from mobile arena games while using its own code, visuals, gameplay loop and identity. It does not patch, hook, inject into, or modify Brawl Stars or any third-party game.
+Zuno Brawl is being developed toward a Tale Stars-style **authorized private client experience**. The long-term target is a polished Android client with a game lobby, character selection, modes, social features, a configurable Mod Center, and real matches hosted by an independently operated server or an officially authorized service.
 
-## First playable milestone
+This repository is **not** a patcher for the official Brawl Stars app. It will not inject into the official game, bypass anti-cheat, manipulate official matchmaking, or provide competitive cheats. Any integration with Supercell services, game assets, trademarks, or original client code is gated on written authorization and approved technical documentation.
 
-- Native Android app built with Kotlin and Jetpack Compose.
-- Portrait top-down arena with a local player and four practice bots.
-- Touch joystick movement and hold-to-fire controls.
-- Bot movement and projectile attacks.
-- Player health, bot health bars, scoring, eliminations and restart flow.
-- Mod Center options that change this game only: practice auto-aim, training invulnerability, hitbox visualization, alternate player color, FPS label and bot difficulty.
-- Dark turquoise Zuno theme.
-- GitHub Actions workflow runs unit tests, builds an installable debug APK and stores it as a workflow artifact named **Zuno-Brawl-APK**.
+## Current repository state
+
+- Native Android app using Kotlin and Jetpack Compose.
+- Existing offline arena prototype and practice bots.
+- Dark turquoise Zuno visual identity.
+- GitHub Actions Android build workflow.
+
+The current offline arena is a prototype foundation, **not yet** the Tale Stars-style client requested for the final product.
+
+## Target product
+
+1. **Client shell:** branded startup, account/session flow, home lobby, profile, settings and navigation.
+2. **Game hub:** mode browser, party/lobby flow, map and event cards.
+3. **Character system:** roster, character details, loadouts and cosmetic skins using original or licensed assets.
+4. **Mod Center:** safe client-side options such as UI themes, HUD layout, visual effects, accessibility and offline-practice settings. No unfair online advantages.
+5. **Private backend:** authentication, player profiles, inventory, matchmaking, rooms, authoritative match state, progression and moderation.
+6. **Live gameplay:** synchronized multiplayer only after the server protocol and gameplay simulation are implemented and tested.
+7. **Release:** automated tests, signed release APK and versioned GitHub Releases.
+
+## Authorization gate
+
+Before any work that modifies or redistributes the official Brawl Stars client, uses proprietary assets, or connects to Supercell-operated services, obtain written permission and the relevant approved SDK/API/protocol documentation. Until then, development stays within original code, original/licensed assets, offline practice, and an independently controlled backend.
 
 ## Build locally
 
-Requirements: JDK 17, Android SDK 35 and Gradle 8.9.
+Requirements: JDK 17, Android SDK 35 and the Gradle wrapper supplied by the project.
 
-```bash
-gradle :app:testDebugUnitTest
-gradle :app:assembleDebug
-```
+    ./gradlew :app:testDebugUnitTest
+    ./gradlew :app:assembleDebug
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`. The CI workflow copies it to `Zuno-Brawl.apk`.
+The CI workflow builds a debug APK for testing. A debug artifact is not a production-signed release.
 
-## Download the APK
+## Development rules
 
-Open the repository's **Actions** tab, select the latest successful **Android APK** run, and download the **Zuno-Brawl-APK** artifact. This first artifact is a debug-signed test build, not a production release.
-
-## Planned milestones
-
-1. Playable offline arena (current).
-2. Character roster, individual abilities and selectable skins.
-3. Map editor and saved custom game rules.
-4. Local player progression and match history.
-5. Independent online services and multiplayer after the offline game is stable.
-6. Release signing and a tagged GitHub Release.
-
-Online multiplayer and production signing are not included in the first milestone.
-
-## Project structure
-
-- `app/src/main/java/com/zuno/brawl/GameEngine.kt`: simulation, bot AI, projectiles and match state.
-- `app/src/main/java/com/zuno/brawl/MainActivity.kt`: app navigation, game renderer, controls and Mod Center.
-- `.github/workflows/android.yml`: tests and APK build pipeline.
+- Do not copy proprietary client code or assets without a license.
+- Do not add Frida hooks, anti-cheat evasion, aimbots, ESP, speed hacks, or other competitive cheats.
+- Keep gameplay rules and match outcomes server-authoritative for online play.
+- Keep offline practice clearly separated from online matchmaking.
+- Do not publish a release APK until install, launch, gameplay and network tests pass.
