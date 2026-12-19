@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +50,8 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+
+private data class ApkArchiveEntry(val path: String, val size: Long, val isDirectory: Boolean)
 
 private data class ApkAnalysis(
     val fileName: String,
@@ -117,6 +122,23 @@ private object ApkLibrary {
 
     private fun JSONArray.toStringList(): List<String> =
         (0 until length()).mapNotNull { index -> optString(index).takeIf { it.isNotBlank() } }
+}
+
+private object ApkFileTree {
+    fun read(file: File, limit: Int = 3000): List<ApkArchiveEntry> {
+        require(file.isFile && file.length() > 0L) { "APK dosyası bulunamadı veya boş." }
+        return ZipFile(file).use { zip ->
+            val result = ArrayList<ApkArchiveEntry>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements() && result.size < limit) {
+                val entry = entries.nextElement()
+                val path = entry.name
+                val safe = !path.startsWith("/") && !path.startsWith(92.toChar()) && !path.contains(92.toChar()) && path.split('/').none { it == ".." }
+                if (safe) result += ApkArchiveEntry(path, entry.size, entry.isDirectory)
+            }
+            result.sortedWith(compareBy<ApkArchiveEntry> { !it.isDirectory }.thenBy { it.path.lowercase() })
+        }
+    }
 }
 
 private object ApkAnalyzer {
@@ -222,6 +244,10 @@ fun ApkManagerScreen() {
     var selected by remember { mutableStateOf<ApkAnalysis?>(records.firstOrNull()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var archiveEntries by remember { mutableStateOf<List<ApkArchiveEntry>>(emptyList()) }
+    var archiveDialog by remember { mutableStateOf(false) }
+    var archiveQuery by remember { mutableStateOf("") }
+    var archiveTruncated by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             busy = true
@@ -316,14 +342,84 @@ fun ApkManagerScreen() {
                     ApkInfoRow("Mimariler", apk.architectures.joinToString().ifBlank { "Native .so bulunamadı" })
                     ApkInfoRow("Dosya boyutu", formatApkSize(apk.sizeBytes))
                     ApkInfoRow("SHA-256", apk.sha256)
+                    ApkInfoRow("İmza durumu", if (apk.certificateSha256.isEmpty()) "Sertifika bilgisi bulunamadı" else "Sertifika bilgisi okundu")
                     ApkInfoRow("İmza SHA-256", apk.certificateSha256.joinToString("\n").ifBlank { "İmza sertifikası okunamadı" })
+                    var archiveReport by remember(apk.filePath) { mutableStateOf<ApkArchiveReport?>(null) }
+                    var archiveError by remember(apk.filePath) { mutableStateOf<String?>(null) }
+                    androidx.compose.runtime.LaunchedEffect(apk.filePath) {
+                        val result = runCatching { withContext(Dispatchers.IO) { ApkArchiveInspector.inspect(File(apk.filePath)) } }
+                        result.onSuccess { archiveReport = it }.onFailure { archiveError = it.message }
+                    }
+                    Text("ARŞİV BÜTÜNLÜK KONTROLÜ", color = Color(0xFFA3F0F0), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    archiveReport?.let { report ->
+                        ApkInfoRow("Kontrol", if (report.isStructurallyPlausible) "Yapısal kontrol olumlu" else "Uyarı var — ayrıntıları incele")
+                        ApkInfoRow("Dosya / DEX / Native", "${report.entryCount} / ${report.dexFiles} / ${report.nativeLibraries}")
+                        ApkInfoRow("Açılmış toplam boyut", formatApkSize(report.uncompressedBytes))
+                        report.warnings.forEach { warning -> Text("• " + warning, color = Color(0xFFFFC27A), fontSize = 10.sp) }
+                        report.duplicateEntries.take(8).forEach { Text("Tekrarlı: " + it, color = Color(0xFFFF8C8C), fontSize = 9.sp) }
+                        report.unsafeEntries.take(8).forEach { Text("Güvensiz yol: " + it, color = Color(0xFFFF8C8C), fontSize = 9.sp) }
+                    }
+                    archiveError?.let { Text("Arşiv kontrolü: " + it, color = Color(0xFFFF8C8C), fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { ApkFileTree.read(File(apk.filePath)) } }
+                                result.onSuccess { entries ->
+                                    archiveEntries = entries
+                                    archiveTruncated = entries.size >= 3000
+                                    archiveQuery = ""
+                                    archiveDialog = true
+                                }.onFailure { message = it.message ?: "Dosya ağacı okunamadı." }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy && File(apk.filePath).exists(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("APK DOSYA AĞACINI GÖR") }
                     OutlinedButton(onClick = { exporter.launch(apk.fileName) }, modifier = Modifier.fillMaxWidth()) {
                         Text("APK'YI DIŞA AKTAR")
                     }
+                    OutlinedButton(
+                        onClick = {
+                            File(apk.filePath).delete()
+                            records.remove(apk)
+                            ApkLibrary.save(context, records)
+                            selected = records.firstOrNull()
+                            message = "APK kitaplıktan ve cihaz depolamasından silindi."
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8C8C))
+                    ) { Text("APK'YI KİTAPLIKTAN SİL") }
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
+    }
+    if (archiveDialog) {
+        val filtered = archiveEntries.filter { it.path.contains(archiveQuery, ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { archiveDialog = false },
+            containerColor = Color(0xFF102124),
+            title = { Text("APK DOSYA AĞACI", color = Color(0xFFA3F0F0), fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${archiveEntries.size} öğe • yalnızca okuma", color = Color(0xFF84A0A0), fontSize = 10.sp)
+                    OutlinedTextField(value = archiveQuery, onValueChange = { archiveQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Dosya veya klasör ara") })
+                    Column(modifier = Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        filtered.take(500).forEach { entry ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text((if (entry.isDirectory) "▸ " else "· ") + entry.path, color = Color(0xFFE6F2F2), fontSize = 9.sp, modifier = Modifier.weight(1f))
+                                if (!entry.isDirectory) Text(formatApkSize(entry.size), color = Color(0xFF84A0A0), fontSize = 9.sp)
+                            }
+                        }
+                        if (filtered.isEmpty()) Text("Eşleşme bulunamadı.", color = Color(0xFF84A0A0), fontSize = 11.sp)
+                        if (filtered.size > 500 || archiveTruncated) Text("Liste güvenlik ve performans için sınırlandırıldı.", color = Color(0xFFFFC27A), fontSize = 9.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { archiveDialog = false }) { Text("KAPAT", color = Color(0xFFA3F0F0)) } }
+        )
     }
 }
 
