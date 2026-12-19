@@ -292,7 +292,7 @@ private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit, onBrawlers: () ->
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("YOL HARİTASI", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Şu an: Çevrimdışı arena prototipi", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Sonraki aşamalar: yeni karakterler, harita düzenleyici, kayıtlı profil ve güvenli çevrimiçi altyapı.", color = MutedText, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Karakter kataloğu, özel yetenekler, savaş içi hızlı menü ve yerel profil sistemi hazır. Büyük eksik: bağımsız çevrimiçi sunucu ve gerçek çok oyunculu maçlar.", color = MutedText, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -329,10 +329,34 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSe
         onDispose { engine.setPaused(false) }
     }
     LaunchedEffect(mods) { engine.configure(mods) }
+    var currentFps by remember { mutableStateOf(0) }
     LaunchedEffect(engine) {
+        var lastFrame = System.nanoTime()
+        var fpsWindowStart = lastFrame
+        var frameCount = 0
         while (true) {
-            engine.update(0.033f)
-            delay(33)
+            val now = System.nanoTime()
+            val delta = ((now - lastFrame).toDouble() / 1_000_000_000.0).toFloat()
+            lastFrame = now
+            engine.update(delta)
+            frameCount += 1
+            if (now - fpsWindowStart >= 1_000_000_000L) {
+                currentFps = frameCount
+                frameCount = 0
+                fpsWindowStart = now
+            }
+            delay(16)
+        }
+    }
+    LaunchedEffect(state.gameOver, state.matchId) {
+        if (state.gameOver) {
+            MatchHistoryStore.record(
+                context = context,
+                matchId = state.matchId,
+                score = state.score,
+                eliminations = state.kills,
+                seconds = state.elapsedSeconds.toInt()
+            )
         }
     }
 
@@ -420,7 +444,7 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSe
         }
 
         if (mods.showFps) {
-            Text("33 FPS TARGET", color = MutedText, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 18.dp))
+            Text("$currentFps FPS", color = MutedText, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 66.dp, start = 18.dp))
         }
 
         if (state.gameOver) {
@@ -831,8 +855,11 @@ private fun ModRow(title: String, subtitle: String, checked: Boolean, onChecked:
 
 @Composable
 private fun ProfileScreen() {
+    val context = LocalContext.current
+    val stats = remember(context) { MatchHistoryStore.load(context) }
+    val selectedBrawler = BrawlerCatalog.byId(ModConfigStore.load(context).selectedBrawler)
     Column(
-        modifier = Modifier.fillMaxSize().background(Ink).padding(20.dp),
+        modifier = Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("OYUNCU PROFİLİ", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -845,19 +872,29 @@ private fun ProfileScreen() {
                 Column {
                     Text("Zuno Oyuncusu", color = MainText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Yerel profil • Çevrimdışı", color = MutedText, fontSize = 11.sp)
+                    Text("Seçili: " + selectedBrawler.name + " / " + selectedBrawler.role, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text("İSTATİSTİKLER", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ProfileStat("Rütbe", "Başlangıç")
-            ProfileStat("Sezon", "01")
-            ProfileStat("Durum", "Yerel")
+        Text("MAÇ İSTATİSTİKLERİ", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProfileStat("Maç", stats.matchesPlayed.toString())
+            ProfileStat("En iyi skor", stats.bestScore.toString())
+            ProfileStat("Eleme", stats.totalEliminations.toString())
+        }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("TOPLAM ANTRENMAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                val hours = stats.totalSeconds / 3600
+                val minutes = (stats.totalSeconds % 3600) / 60
+                Text(hours.toString() + "s " + minutes.toString() + "dk", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Text("Kaydedilen maç süresi. İstatistikler bu cihazda saklanır.", color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+            }
         }
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("HESAP SİSTEMİ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("Bu ilk sürümde hesap açma veya çevrimiçi eşleştirme yoktur. İlerleyen aşamada güvenli, bağımsız profil ve sunucu altyapısı eklenecek.", color = MutedText, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("HESAP VE ÇEVRİMİÇİ SİSTEM", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Bu sürümde çevrimiçi hesap, eşleştirme veya çok oyunculu sunucu henüz yok. Bunlar bağımsız sunucu, güvenli oturum ve sunucu taraflı oyun doğrulamasıyla tamamlanmalı.", color = MutedText, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
