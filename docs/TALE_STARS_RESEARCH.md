@@ -51,4 +51,4 @@ A general statement of permission to make a fan project is not automatically per
 
 ## Current implementation status
 
-The repository currently contains an offline Android arena prototype. A persistent local configuration store has now been added for its practice-only settings. This is a first engineering foundation; it is not a Tale Stars-compatible client, not a Brawl Stars patch, and not online multiplayer.
+The repository currently contains a more complete offline Android vertical slice: three original selectable characters with distinct stats and special abilities, an in-battle Quick Menu, pause/resume, named local configuration profiles, persistent practice settings, local match history, and match HUD instrumentation. This is still not a Tale Stars-compatible client, not a Brawl Stars patch, and not online multiplayer.

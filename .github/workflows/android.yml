@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: zuno-brawl-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -42,13 +46,58 @@ jobs:
       - name: Build installable debug APK
         run: gradle :app:assembleDebug
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Zuno-Brawl.apk
+      - name: Rename debug APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Zuno-Brawl-debug.apk
 
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Zuno-Brawl-APK
-          path: Zuno-Brawl.apk
+          name: Zuno-Brawl-debug
+          path: Zuno-Brawl-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Check release signing secrets
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_SECRET: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD_SECRET: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD_SECRET: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_SECRET" && -n "$KEYSTORE_PASSWORD_SECRET" && -n "$KEY_ALIAS_SECRET" && -n "$KEY_PASSWORD_SECRET" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode release keystore
+        if: steps.signing.outputs.available == 'true'
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zuno-release.keystore"
+          echo "ZUNO_RELEASE_KEYSTORE=$RUNNER_TEMP/zuno-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease
+
+      - name: Upload signed release APK
+        if: steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zuno-Brawl-release-signed
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Explain release signing skip
+        if: steps.signing.outputs.available == 'false'
+        run: echo "Signed Release APK skipped because one or more signing secrets are not configured."

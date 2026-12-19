@@ -83,3 +83,22 @@ Not included:
 ## Acceptance criteria
 
 A milestone is not complete because a screen exists. Each feature must have working state, error/loading/empty states, tests where applicable, and a reproducible build. Multiplayer is not considered playable until two independent clients can join the same server-authoritative match and complete it reliably.
+
+
+## Implementation snapshot — 2026-12-19
+
+Completed in the current Android offline slice:
+- Branded app navigation with Home, Battle, Mod Center, Character roster and Profile screens.
+- Three original selectable characters with distinct stats and local special abilities.
+- Battle Quick Menu that pauses the local simulation while settings are changed.
+- Persistent active settings and named local profiles, including the selected character.
+- Local match history with duplicate-result protection, best score, eliminations and total practice time.
+- Live update-loop FPS and elapsed match timer.
+- Unit tests covering the arena, character selection, abilities, cooldowns and pause behavior.
+
+Still required before calling the full product complete:
+- Original art, animation, multiple maps and a real mode selector.
+- Account/session service and independent backend.
+- Two-client server-authoritative multiplayer, matchmaking, party rooms and reconnect handling.
+- Network/security/load tests and device-level gameplay QA.
+- Release signing configuration in GitHub Actions secrets before production-signed APK output is available.

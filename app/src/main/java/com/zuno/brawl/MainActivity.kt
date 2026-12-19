@@ -457,6 +457,12 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSe
                 Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("OYUN BİTTİ", color = Danger, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text("Skorun: " + state.score, color = MainText, fontSize = 15.sp)
+                    Text(
+                        "Eleme: " + state.kills + "  •  Süre: " +
+                            String.format("%02d:%02d", state.elapsedSeconds.toInt() / 60, state.elapsedSeconds.toInt() % 60),
+                        color = MutedText,
+                        fontSize = 12.sp
+                    )
                     Button(onClick = { engine.reset() }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)) {
                         Text("TEKRAR OYNA", fontWeight = FontWeight.Bold)
                     }
@@ -814,6 +820,16 @@ private fun ModCenter(settings: ModSettings, onChange: (ModSettings) -> Unit) {
                 )
                 Text("Daha yüksek değer botların hareket ve saldırı hızını artırır.", color = MutedText, fontSize = 10.sp)
             }
+        }
+        TextButton(
+            onClick = {
+                val defaults = ModConfigStore.reset(context)
+                onChange(defaults)
+                profileMessage = "Aktif ayarlar varsayılana döndürüldü; kayıtlı profiller korundu."
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("AKTİF AYARLARI SIFIRLA", color = Danger, fontWeight = FontWeight.Bold)
         }
     }
 }

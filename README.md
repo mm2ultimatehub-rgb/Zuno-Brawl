@@ -7,11 +7,14 @@ This repository is **not** a patcher for the official Brawl Stars app. It will n
 ## Current repository state
 
 - Native Android app using Kotlin and Jetpack Compose.
-- Existing offline arena prototype and practice bots.
+- Original offline arena with bot opponents and three playable Zuno characters: NOVA, BRONT and PULSE.
+- Character-specific health, movement, attack values and special abilities.
+- In-match Quick Menu with pause/resume, local practice controls and saved profiles.
+- Persistent local practice settings, named configuration profiles and match statistics.
+- Live update-loop FPS, match timer, score and elimination HUD.
 - Dark turquoise Zuno visual identity.
-- GitHub Actions Android build workflow.
 
-The current offline arena is a prototype foundation, **not yet** the Tale Stars-style client requested for the final product.
+The app is now a more complete **offline vertical slice**, but it is still not a Tale Stars-compatible client, official Brawl Stars patch, or online multiplayer product.
 
 ## Target product
 
@@ -29,12 +32,13 @@ Before any work that modifies or redistributes the official Brawl Stars client, 
 
 ## Build locally
 
-Requirements: JDK 17, Android SDK 35 and the Gradle wrapper supplied by the project.
+Requirements: JDK 17, Android SDK 35 and Gradle 8.9.
 
-    ./gradlew :app:testDebugUnitTest
-    ./gradlew :app:assembleDebug
+    gradle :app:testDebugUnitTest
+    gradle :app:assembleDebug
+    gradle :app:assembleRelease
 
-The CI workflow builds a debug APK for testing. A debug artifact is not a production-signed release.
+The CI workflow always uploads an installable debug APK. It also uploads a production-signed Release APK when all four repository Actions secrets are configured: `KEYSTORE` (base64-encoded JKS/PKCS12 file), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. The keystore must never be committed to the repository. See [docs/BUILD_AND_SIGNING.md](docs/BUILD_AND_SIGNING.md).
 
 ## Development rules
 
