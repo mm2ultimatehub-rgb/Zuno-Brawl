@@ -45,6 +45,7 @@ object XapkImporter {
 
             var total = 0L
             var entriesSeen = 0
+            val apkFiles = mutableListOf<File>()
             var baseApk: File? = null
             var splitCount = 0
             var obbCount = 0
@@ -74,19 +75,12 @@ object XapkImporter {
                         continue
                     }
 
-                    val size = entry.size
-                    if (size > 0L) {
-                        total = Math.addExact(total, size)
-                        require(total <= MAX_TOTAL_UNCOMPRESSED) { "XAPK açılmış toplam boyut sınırını aşıyor." }
-                    }
-
                     val destination = File(payloadRoot, normalized)
                     check(destination.canonicalPath.startsWith(payloadRoot.canonicalPath + File.separator)) {
                         "XAPK dosya yolu arşiv klasörünün dışına çıkıyor."
                     }
                     val parent = destination.parentFile ?: error("XAPK hedef klasörü geçersiz.")
                     check(parent.mkdirs() || parent.isDirectory) { "XAPK alt klasörü oluşturulamadı." }
-                    var entryCopied = 0L
                     zip.getInputStream(entry).use { input ->
                         destination.outputStream().buffered().use { output ->
                             val buffer = ByteArray(BUFFER_SIZE)
@@ -94,7 +88,6 @@ object XapkImporter {
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 if (count == 0) continue
-                                entryCopied = Math.addExact(entryCopied, count.toLong())
                                 total = Math.addExact(total, count.toLong())
                                 require(total <= MAX_TOTAL_UNCOMPRESSED) { "XAPK açılmış toplam boyut sınırını aşıyor." }
                                 output.write(buffer, 0, count)
@@ -103,18 +96,15 @@ object XapkImporter {
                     }
 
                     if (isApk) {
-                        if (baseApk == null && lower.substringAfterLast('/') == "base.apk") {
-                            baseApk = destination
-                        } else {
-                            splitCount++
-                            if (baseApk == null) baseApk = destination
-                        }
+                        apkFiles += destination
+                        if (lower.substringAfterLast('/') == "base.apk") baseApk = destination
                     } else {
                         obbCount++
                     }
                 }
             }
-            val resolvedBase = baseApk ?: error("XAPK içinde APK dosyası bulunamadı.")
+            val resolvedBase = baseApk ?: apkFiles.firstOrNull() ?: error("XAPK içinde APK dosyası bulunamadı.")
+            splitCount = (apkFiles.size - 1).coerceAtLeast(0)
             require(resolvedBase.length() > 0L) { "XAPK içindeki APK dosyası boş." }
             val sourceSize = archive.length()
             archive.delete()
