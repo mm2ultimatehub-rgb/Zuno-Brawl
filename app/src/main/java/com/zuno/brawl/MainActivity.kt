@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -77,6 +78,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 
 private val Ink = Color(0xFF081416)
@@ -92,6 +95,7 @@ private enum class AppTab(val label: String) {
     Home("Ana Sayfa"),
     Battle("Savaş"),
     Mods("Modlar"),
+    Brawlers("Karakterler"),
     Profile("Profil")
 }
 
@@ -144,6 +148,7 @@ private fun ZunoApp() {
                         AppTab.Home -> Icons.Filled.Home
                         AppTab.Battle -> Icons.Filled.Gamepad
                         AppTab.Mods -> Icons.Filled.Tune
+                        AppTab.Brawlers -> Icons.Filled.Star
                         AppTab.Profile -> Icons.Filled.Person
                     }
                     NavigationBarItem(
@@ -164,10 +169,18 @@ private fun ZunoApp() {
             when (tab) {
                 AppTab.Home -> HomeScreen(
                     onPlay = { selectedTab = AppTab.Battle },
-                    onMods = { selectedTab = AppTab.Mods }
+                    onMods = { selectedTab = AppTab.Mods },
+                    onBrawlers = { selectedTab = AppTab.Brawlers }
                 )
-                AppTab.Battle -> BattleScreen(engine, mods)
+                AppTab.Battle -> BattleScreen(engine, mods) { next ->
+                    mods = next
+                    ModConfigStore.save(context, next)
+                }
                 AppTab.Mods -> ModCenter(mods) { next ->
+                    mods = next
+                    ModConfigStore.save(context, next)
+                }
+                AppTab.Brawlers -> BrawlerScreen(mods) { next ->
                     mods = next
                     ModConfigStore.save(context, next)
                 }
@@ -210,11 +223,12 @@ private fun AppHeader() {
 }
 
 @Composable
-private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit) {
+private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit, onBrawlers: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Ink)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -267,6 +281,13 @@ private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit) {
                 onClick = onPlay
             )
         }
+        FeatureCard(
+            title = "Karakterler",
+            subtitle = "Savaşçını seç",
+            icon = Icons.Filled.Star,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onBrawlers
+        )
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("YOL HARİTASI", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -299,8 +320,14 @@ private fun FeatureCard(
 }
 
 @Composable
-private fun BattleScreen(engine: GameEngine, mods: ModSettings) {
+private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSettings) -> Unit) {
     val state by engine.state.collectAsState()
+    var quickMenuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val profiles = remember(quickMenuOpen) { ModConfigStore.listProfiles(context) }
+    DisposableEffect(engine) {
+        onDispose { engine.setPaused(false) }
+    }
     LaunchedEffect(mods) { engine.configure(mods) }
     LaunchedEffect(engine) {
         while (true) {
@@ -311,6 +338,7 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings) {
 
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val selectedBrawler = BrawlerCatalog.byId(mods.selectedBrawler)
             val scaleX = size.width / 1000f
             val scaleY = size.height / 1200f
             withTransform({ scale(scaleX, scaleY, Offset.Zero) }) {
@@ -354,8 +382,12 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings) {
                     drawCircle(Accent.copy(alpha = 0.2f), 35f, Offset(state.playerX, state.playerY))
                     drawCircle(Accent, 35f, Offset(state.playerX, state.playerY), style = Stroke(3f))
                 }
+                if (state.abilityActive) {
+                    drawCircle(selectedBrawler.accentArgb.let { Color(it) }.copy(alpha = 0.32f), 48f, Offset(state.playerX, state.playerY))
+                    drawCircle(Color(selectedBrawler.accentArgb), 48f, Offset(state.playerX, state.playerY), style = Stroke(3f))
+                }
                 drawCircle(Color(0xFF1B5B60), 34f, Offset(state.playerX, state.playerY))
-                drawCircle(if (mods.alternateSkin) Color(0xFFFFC078) else Accent, 25f, Offset(state.playerX, state.playerY))
+                drawCircle(if (mods.alternateSkin) Color(0xFFFFC078) else Color(selectedBrawler.accentArgb), 25f, Offset(state.playerX, state.playerY))
                 drawCircle(Ink, 8f, Offset(state.playerX - 8f, state.playerY - 5f))
                 drawCircle(Ink, 8f, Offset(state.playerX + 8f, state.playerY - 5f))
                 drawLine(Ink, Offset(state.playerX - 7f, state.playerY + 9f), Offset(state.playerX + 7f, state.playerY + 9f), 3f, StrokeCap.Round)
@@ -369,6 +401,22 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings) {
             StatPill("HP", state.playerHp.toString(), if (state.playerHp > 35) Accent else Danger)
             StatPill("SKOR", state.score.toString(), MainText)
             StatPill("ELEME", state.kills.toString(), MainText)
+            StatPill("SÜRE", String.format("%02d:%02d", state.elapsedSeconds.toInt() / 60, state.elapsedSeconds.toInt() % 60), Accent)
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 12.dp),
+            color = PanelRaised,
+            shape = RoundedCornerShape(50)
+        ) {
+            TextButton(onClick = {
+                engine.setPaused(true)
+                quickMenuOpen = true
+            }) {
+                Icon(Icons.Filled.Tune, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("QUICK MENU", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            }
         }
 
         if (mods.showFps) {
@@ -397,9 +445,167 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings) {
                 verticalAlignment = Alignment.Bottom
             ) {
                 Joystick(engine)
+                AbilityButton(engine, BrawlerCatalog.byId(mods.selectedBrawler).abilityName, state.abilityCooldown, state.gameOver)
                 FireButton(engine)
             }
         }
+    }
+
+    if (quickMenuOpen) {
+        QuickMenuDialog(
+            settings = mods,
+            profiles = profiles,
+            onChange = onChange,
+            onClose = {
+                quickMenuOpen = false
+                engine.setPaused(false)
+            },
+            onLoadProfile = { profile ->
+                ModConfigStore.loadProfile(context, profile)?.let(onChange)
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickMenuDialog(
+    settings: ModSettings,
+    profiles: List<String>,
+    onChange: (ModSettings) -> Unit,
+    onClose: () -> Unit,
+    onLoadProfile: (String) -> Unit
+) {
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Panel,
+            shape = RoundedCornerShape(26.dp)
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("ZUNO QUICK MENU", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                        Text("Antrenman kontrolleri", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    TextButton(onClick = onClose) { Text("KAPAT", color = Accent, fontWeight = FontWeight.Bold) }
+                }
+                Text("Bu menü yalnızca Zuno Brawl arenasını kontrol eder.", color = MutedText, fontSize = 11.sp)
+                ModGroup(title = "HIZLI KONTROLLER") {
+                    ModRow("Antrenman hedef yardımı", "En yakın botu otomatik hedefler", settings.autoAim) { onChange(settings.copy(autoAim = it)) }
+                    ModRow("Hasar almama", "Yalnızca çevrimdışı antrenman", settings.trainingInvulnerable) { onChange(settings.copy(trainingInvulnerable = it)) }
+                    ModRow("Vuruş alanları", "Karakter ve bot çarpışma alanları", settings.showHitboxes) { onChange(settings.copy(showHitboxes = it)) }
+                    ModRow("Alternatif görünüm", "Seçili karakter rengini değiştirir", settings.alternateSkin) { onChange(settings.copy(alternateSkin = it)) }
+                    ModRow("FPS göstergesi", "Performans bilgisini gösterir", settings.showFps) { onChange(settings.copy(showFps = it)) }
+                }
+                ModGroup(title = "BOT ZORLUĞU") {
+                    Text(String.format("Çarpan: %.1fx", settings.botDifficulty), color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Slider(value = settings.botDifficulty, onValueChange = { onChange(settings.copy(botDifficulty = it)) }, valueRange = 0.5f..1.8f)
+                }
+                if (profiles.isNotEmpty()) {
+                    ModGroup(title = "KAYITLI PROFİLLER") {
+                        profiles.forEach { profile ->
+                            TextButton(onClick = { onLoadProfile(profile) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(profile, color = MainText, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+                Button(onClick = onClose, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)) {
+                    Text("SAVAŞA DÖN", fontWeight = FontWeight.Black)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AbilityButton(engine: GameEngine, abilityName: String, cooldown: Float, gameOver: Boolean) {
+    val ready = cooldown <= 0f && !gameOver
+    Column(
+        modifier = Modifier
+            .size(width = 78.dp, height = 78.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (ready) Accent.copy(alpha = 0.95f) else PanelRaised)
+            .border(1.dp, Accent.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
+            .clickable(enabled = ready) { engine.triggerAbility() }
+            .padding(5.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("ÖZEL", color = if (ready) Ink else MutedText, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        Text(if (ready) "HAZIR" else String.format("%.1fs", cooldown), color = if (ready) Ink else MainText, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        Text(abilityName, color = if (ready) Ink else MutedText, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BrawlerScreen(settings: ModSettings, onChange: (ModSettings) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("ZUNO ROSTER", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("Savaşçını seç.", color = MainText, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Her karakterin kendine ait can, hız, saldırı ve özel yetenek değerleri var.", color = MutedText, fontSize = 12.sp, lineHeight = 18.sp)
+        BrawlerCatalog.all.forEach { spec ->
+            val selected = settings.selectedBrawler == spec.id
+            Card(
+                modifier = Modifier.fillMaxWidth().border(1.dp, if (selected) Color(spec.accentArgb) else PanelRaised, RoundedCornerShape(22.dp)),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Panel)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(Color(spec.accentArgb).copy(alpha = 0.18f)).border(2.dp, Color(spec.accentArgb), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(spec.name.take(1), color = Color(spec.accentArgb), fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(spec.name, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            Text(spec.role, color = Color(spec.accentArgb), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text(spec.description, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+                        }
+                        if (selected) Text("SEÇİLİ", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BrawlerStat("CAN", spec.maxHealth.toString())
+                        BrawlerStat("HIZ", spec.moveSpeed.toInt().toString())
+                        BrawlerStat("HASAR", spec.projectileDamage.toString())
+                        BrawlerStat("ATIŞ", String.format("%.2fs", spec.fireInterval))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(spec.abilityName, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Text(spec.abilityDescription, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                    Button(
+                        onClick = { onChange(settings.copy(selectedBrawler = spec.id)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !selected,
+                        colors = ButtonDefaults.buttonColors(containerColor = if (selected) PanelRaised else Accent, contentColor = if (selected) MutedText else Ink)
+                    ) {
+                        Text(if (selected) "SEÇİLİ KARAKTER" else "BU KARAKTERİ SEÇ", fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrawlerStat(label: String, value: String) {
+    Column(
+        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(PanelRaised).padding(horizontal = 7.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(label, color = MutedText, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.Black)
     }
 }
 
