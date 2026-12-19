@@ -218,11 +218,11 @@ private fun AppHeader() {
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("ZUNO BRAWL", color = MainText, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 1.2.sp)
-                Text("ARENA PROTOTYPE", color = MutedText, fontSize = 9.sp, letterSpacing = 2.sp)
+                Text("OFFLINE PLAYTEST", color = MutedText, fontSize = 9.sp, letterSpacing = 2.sp)
             }
         }
         Surface(shape = RoundedCornerShape(50), color = PanelRaised) {
-            Text("ALPHA 0.1.0", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+            Text("ALPHA 0.2.0", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
 }
@@ -265,6 +265,25 @@ private fun HomeScreen(
             }
         }
         Text(GameModeCatalog.byId(settings.selectedMode).description, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+        Text("ARENA HARİTASI", color = MutedText, fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ArenaMapCatalog.all.forEach { arena ->
+                val selected = settings.selectedMap == arena.id
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, if (selected) Accent else PanelRaised, RoundedCornerShape(14.dp))
+                        .clickable { onSettingsChange(settings.copy(selectedMap = arena.id)) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (selected) PanelRaised else Panel)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(arena.name, color = MainText, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (selected) "SEÇİLİ" else "SEÇ", color = if (selected) Accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
@@ -395,23 +414,27 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSe
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val selectedBrawler = BrawlerCatalog.byId(mods.selectedBrawler)
+            val selectedMap = ArenaMapCatalog.byId(mods.selectedMap)
             val scaleX = size.width / 1000f
             val scaleY = size.height / 1200f
             withTransform({ scale(scaleX, scaleY, Offset.Zero) }) {
-                drawRect(Color(0xFF102326), size = Size(1000f, 1200f))
+                drawRect(Color(selectedMap.floorArgb), size = Size(1000f, 1200f))
                 for (x in 40..960 step 80) {
-                    drawLine(Color(0xFF234044).copy(alpha = 0.38f), Offset(x.toFloat(), 0f), Offset(x.toFloat(), 1200f), 1.5f)
+                    drawLine(Color(selectedMap.gridArgb).copy(alpha = 0.38f), Offset(x.toFloat(), 0f), Offset(x.toFloat(), 1200f), 1.5f)
                 }
                 for (y in 40..1160 step 80) {
-                    drawLine(Color(0xFF234044).copy(alpha = 0.38f), Offset(0f, y.toFloat()), Offset(1000f, y.toFloat()), 1.5f)
+                    drawLine(Color(selectedMap.gridArgb).copy(alpha = 0.38f), Offset(0f, y.toFloat()), Offset(1000f, y.toFloat()), 1.5f)
                 }
 
-                drawRoundRect(Color(0xFF1A393C), Offset(35f, 35f), Size(930f, 1130f), CornerRadius(34f), style = Stroke(8f))
-                drawRoundRect(Color(0xFF31565A), Offset(185f, 245f), Size(145f, 80f), CornerRadius(18f))
-                drawRoundRect(Color(0xFF31565A), Offset(670f, 390f), Size(145f, 80f), CornerRadius(18f))
-                drawRoundRect(Color(0xFF31565A), Offset(375f, 690f), Size(250f, 75f), CornerRadius(18f))
-                drawRoundRect(Color(0xFF1F5552).copy(alpha = 0.8f), Offset(70f, 520f), Size(115f, 185f), CornerRadius(28f))
-                drawRoundRect(Color(0xFF1F5552).copy(alpha = 0.8f), Offset(815f, 850f), Size(115f, 185f), CornerRadius(28f))
+                drawRoundRect(Color(selectedMap.gridArgb).copy(alpha = 0.72f), Offset(35f, 35f), Size(930f, 1130f), CornerRadius(34f), style = Stroke(8f))
+                selectedMap.obstacles.forEach { obstacle ->
+                    drawRoundRect(
+                        Color(obstacle.colorArgb),
+                        Offset(obstacle.x, obstacle.y),
+                        Size(obstacle.width, obstacle.height),
+                        CornerRadius(18f)
+                    )
+                }
 
                 state.bullets.forEach { bullet ->
                     drawCircle(
@@ -559,7 +582,14 @@ private fun QuickMenuDialog(
                     }
                     TextButton(onClick = onClose) { Text("KAPAT", color = Accent, fontWeight = FontWeight.Bold) }
                 }
-                Text("Mod: " + GameModeCatalog.byId(settings.selectedMode).name + " • Bu menü yalnızca Zuno Brawl arenasını kontrol eder.", color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(
+                    "Mod: " + GameModeCatalog.byId(settings.selectedMode).name +
+                        " • Arena: " + ArenaMapCatalog.byId(settings.selectedMap).name +
+                        " • Yalnızca Zuno Brawl içindir.",
+                    color = MutedText,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
                 ModGroup(title = "HIZLI KONTROLLER") {
                     ModRow("Antrenman hedef yardımı", "En yakın botu otomatik hedefler", settings.autoAim) { onChange(settings.copy(autoAim = it)) }
                     ModRow("Hasar almama", "Yalnızca çevrimdışı antrenman", settings.trainingInvulnerable) { onChange(settings.copy(trainingInvulnerable = it)) }
@@ -761,6 +791,7 @@ private fun ModCenter(settings: ModSettings, onChange: (ModSettings) -> Unit) {
         Text("Oyununu özelleştir.", color = MainText, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Text("Bu seçenekler yalnızca ZUNO BRAWL içindeki çevrimdışı antrenmanı etkiler.", color = MutedText, fontSize = 12.sp, lineHeight = 17.sp)
         Text("Aktif oyun modu: " + GameModeCatalog.byId(settings.selectedMode).name, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("Aktif arena: " + ArenaMapCatalog.byId(settings.selectedMap).name, color = MutedText, fontSize = 11.sp)
         ModGroup(title = "CONFIG STORE / PROFİLLER") {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(
@@ -924,6 +955,7 @@ private fun ProfileScreen() {
                     Text("Yerel profil • Çevrimdışı", color = MutedText, fontSize = 11.sp)
                     Text("Seçili: " + selectedBrawler.name + " / " + selectedBrawler.role, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text("Mod: " + GameModeCatalog.byId(ModConfigStore.load(context).selectedMode).name, color = MutedText, fontSize = 10.sp)
+                    Text("Arena: " + ArenaMapCatalog.byId(ModConfigStore.load(context).selectedMap).name, color = MutedText, fontSize = 10.sp)
                 }
             }
         }
