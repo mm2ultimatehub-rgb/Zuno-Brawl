@@ -35,4 +35,57 @@ class GameEngineTest {
         assertEquals(0, engine.state.value.score)
         assertEquals(4, engine.state.value.bots.size)
     }
+
+    @Test
+    fun brawlerRosterHasUniqueOriginalCharacters() {
+        assertEquals(3, BrawlerCatalog.all.map { it.id }.toSet().size)
+        assertTrue(BrawlerCatalog.byId("nova").moveSpeed > BrawlerCatalog.byId("bront").moveSpeed)
+        assertTrue(BrawlerCatalog.byId("bront").maxHealth > BrawlerCatalog.byId("nova").maxHealth)
+    }
+
+    @Test
+    fun selectingBrontUpdatesArenaHealth() {
+        val engine = GameEngine()
+        engine.configure(ModSettings(selectedBrawler = "bront"))
+        assertEquals(150, engine.state.value.maxPlayerHp)
+        assertEquals(150, engine.state.value.playerHp)
+        engine.reset()
+        assertEquals(150, engine.state.value.playerHp)
+    }
+
+    @Test
+    fun characterAbilityHasCooldownAndNovaMovesForward() {
+        val engine = GameEngine()
+        val startingY = engine.state.value.playerY
+        assertTrue(engine.triggerAbility())
+        assertTrue(engine.state.value.playerY < startingY)
+        assertTrue(engine.state.value.abilityCooldown > 0f)
+        assertFalse(engine.triggerAbility())
+    }
+
+    @Test
+    fun pauseFreezesMatchClockUntilResumed() {
+        val engine = GameEngine()
+        engine.update(0.05f)
+        val beforePause = engine.state.value.elapsedSeconds
+        engine.setPaused(true)
+        engine.update(0.05f)
+        assertEquals(beforePause, engine.state.value.elapsedSeconds, 0.0001f)
+        assertTrue(engine.state.value.paused)
+        engine.setPaused(false)
+        engine.update(0.05f)
+        assertTrue(engine.state.value.elapsedSeconds > beforePause)
+    }
+
+    @Test
+    fun brontShieldExpiresWhileCooldownRemains() {
+        val engine = GameEngine()
+        engine.configure(ModSettings(selectedBrawler = "bront"))
+        assertTrue(engine.triggerAbility())
+        assertTrue(engine.state.value.abilityActive)
+        repeat(50) { engine.update(0.033f) }
+        assertFalse(engine.state.value.abilityActive)
+        assertTrue(engine.state.value.abilityCooldown > 0f)
+    }
+
 }
