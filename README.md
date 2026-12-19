@@ -2,9 +2,11 @@
 
 ZUNO BRAWL MANAGER is an Android-first, local APK management and inspection workspace in the existing `mm2ultimatehub-rgb/Zuno-Brawl` repository.
 
-## Current version: 0.3.2
+## Current version: 0.4.0
 
-- Import APK files with Android's document picker into app-private storage.
+- Import APK and XAPK files with Android's document picker into app-private storage.
+- Extract the XAPK base APK and preserve split APK / Android OBB payloads in a local bundle, with path traversal and expanded-size safeguards.
+- Report split and OBB counts; split-set installation and OBB deployment are not yet enabled.
 - Stream large APK copies in 256 KB chunks and calculate SHA-256 without loading the whole file into memory.
 - Atomic import with temporary-file cleanup after failure.
 - Read manifest metadata: app label, package, version, minimum/target SDK and native ABI directories.
@@ -19,11 +21,12 @@ ZUNO BRAWL MANAGER is an Android-first, local APK management and inspection work
 
 ## How to use
 
-1. Open **APK DOSYASI SEÇ** and choose an APK.
-2. Wait for import and metadata analysis to finish.
-3. Select the APK in the local library to view its report.
-4. Use **APK DOSYA AĞACINI GÖR** to search archive paths.
-5. Use **APK'YI KUR** to hand the verified file to Android's installer. If Android asks for permission, enable installs for ZUNO BRAWL MANAGER in system settings, return and tap install again.
+1. Open **APK / XAPK DOSYASI SEÇ** and choose an APK or XAPK.
+2. For XAPK, the manager analyzes the base APK and keeps split APK / OBB payloads in its private local bundle. It does not yet install a split set or deploy OBB data automatically.
+3. Wait for import and metadata analysis to finish.
+4. Select the APK in the local library to view its report.
+5. Use **APK DOSYA AĞACINI GÖR** to search archive paths.
+6. Use **APK'YI KUR** to hand the verified APK to Android's installer. If Android asks for permission, enable installs for ZUNO BRAWL MANAGER in system settings, return and tap install again.
 6. Use **APK'YI DIŞA AKTAR** to save a copy, or delete it from the local library.
 
 APK files remain in app-private storage and are not uploaded to GitHub or a remote service.
