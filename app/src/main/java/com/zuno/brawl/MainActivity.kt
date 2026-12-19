@@ -168,6 +168,11 @@ private fun ZunoApp() {
         ) { tab ->
             when (tab) {
                 AppTab.Home -> HomeScreen(
+                    settings = mods,
+                    onSettingsChange = { next ->
+                        mods = next
+                        ModConfigStore.save(context, next)
+                    },
                     onPlay = { selectedTab = AppTab.Battle },
                     onMods = { selectedTab = AppTab.Mods },
                     onBrawlers = { selectedTab = AppTab.Brawlers }
@@ -223,7 +228,13 @@ private fun AppHeader() {
 }
 
 @Composable
-private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit, onBrawlers: () -> Unit) {
+private fun HomeScreen(
+    settings: ModSettings,
+    onSettingsChange: (ModSettings) -> Unit,
+    onPlay: () -> Unit,
+    onMods: () -> Unit,
+    onBrawlers: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -233,6 +244,27 @@ private fun HomeScreen(onPlay: () -> Unit, onMods: () -> Unit, onBrawlers: () ->
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("ARENA'YA HOŞ GELDİN", color = MutedText, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("OYUN MODLARI", color = MutedText, fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GameModeCatalog.all.forEach { mode ->
+                val selected = settings.selectedMode == mode.id
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, if (selected) Accent else PanelRaised, RoundedCornerShape(16.dp))
+                        .clickable { onSettingsChange(settings.copy(selectedMode = mode.id)) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (selected) PanelRaised else Panel)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(mode.label, color = if (selected) Accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        Text(mode.name, color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (selected) "SEÇİLİ" else "SEÇ", color = if (selected) Accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Text(GameModeCatalog.byId(settings.selectedMode).description, color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
@@ -455,7 +487,8 @@ private fun BattleScreen(engine: GameEngine, mods: ModSettings, onChange: (ModSe
                 tonalElevation = 6.dp
             ) {
                 Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("OYUN BİTTİ", color = Danger, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text(if (state.matchWon) "SÜRE TAMAMLANDI" else "OYUN BİTTİ", color = if (state.matchWon) Accent else Danger, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text(GameModeCatalog.byId(mods.selectedMode).name, color = MutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("Skorun: " + state.score, color = MainText, fontSize = 15.sp)
                     Text(
                         "Eleme: " + state.kills + "  •  Süre: " +
@@ -526,7 +559,7 @@ private fun QuickMenuDialog(
                     }
                     TextButton(onClick = onClose) { Text("KAPAT", color = Accent, fontWeight = FontWeight.Bold) }
                 }
-                Text("Bu menü yalnızca Zuno Brawl arenasını kontrol eder.", color = MutedText, fontSize = 11.sp)
+                Text("Mod: " + GameModeCatalog.byId(settings.selectedMode).name + " • Bu menü yalnızca Zuno Brawl arenasını kontrol eder.", color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
                 ModGroup(title = "HIZLI KONTROLLER") {
                     ModRow("Antrenman hedef yardımı", "En yakın botu otomatik hedefler", settings.autoAim) { onChange(settings.copy(autoAim = it)) }
                     ModRow("Hasar almama", "Yalnızca çevrimdışı antrenman", settings.trainingInvulnerable) { onChange(settings.copy(trainingInvulnerable = it)) }
@@ -727,6 +760,7 @@ private fun ModCenter(settings: ModSettings, onChange: (ModSettings) -> Unit) {
         Text("MOD CONTROL CENTER", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text("Oyununu özelleştir.", color = MainText, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Text("Bu seçenekler yalnızca ZUNO BRAWL içindeki çevrimdışı antrenmanı etkiler.", color = MutedText, fontSize = 12.sp, lineHeight = 17.sp)
+        Text("Aktif oyun modu: " + GameModeCatalog.byId(settings.selectedMode).name, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         ModGroup(title = "CONFIG STORE / PROFİLLER") {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(
@@ -889,6 +923,7 @@ private fun ProfileScreen() {
                     Text("Zuno Oyuncusu", color = MainText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Yerel profil • Çevrimdışı", color = MutedText, fontSize = 11.sp)
                     Text("Seçili: " + selectedBrawler.name + " / " + selectedBrawler.role, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Mod: " + GameModeCatalog.byId(ModConfigStore.load(context).selectedMode).name, color = MutedText, fontSize = 10.sp)
                 }
             }
         }
