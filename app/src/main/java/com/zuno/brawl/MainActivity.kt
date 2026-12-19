@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +45,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -471,13 +475,93 @@ private fun FireButton(engine: GameEngine) {
 
 @Composable
 private fun ModCenter(settings: ModSettings, onChange: (ModSettings) -> Unit) {
+    val context = LocalContext.current
+    var profileName by remember { mutableStateOf("") }
+    var profiles by remember { mutableStateOf(ModConfigStore.listProfiles(context)) }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
+
     Column(
-        modifier = Modifier.fillMaxSize().background(Ink).padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Ink)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Text("MOD CONTROL CENTER", color = MutedText, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text("Oyununu özelleştir.", color = MainText, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Text("Bu seçenekler yalnızca ZUNO BRAWL içindeki çevrimdışı antrenmanı etkiler.", color = MutedText, fontSize = 12.sp, lineHeight = 17.sp)
+        ModGroup(title = "CONFIG STORE / PROFİLLER") {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(
+                    value = profileName,
+                    onValueChange = { profileName = it.take(24) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Yeni profil adı") },
+                    placeholder = { Text("Örn. Dengeli") }
+                )
+                Button(
+                    onClick = {
+                        val saved = ModConfigStore.saveProfile(context, profileName, settings)
+                        profiles = ModConfigStore.listProfiles(context)
+                        profileMessage = if (saved) {
+                            profileName = ""
+                            "Profil kaydedildi."
+                        } else {
+                            "Profil adı boş olamaz."
+                        }
+                    },
+                    enabled = profileName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)
+                ) {
+                    Text("MEVCUT AYARLARI KAYDET", fontWeight = FontWeight.Bold)
+                }
+                profileMessage?.let {
+                    Text(it, color = Accent, fontSize = 11.sp)
+                }
+                if (profiles.isEmpty()) {
+                    Text("Henüz kayıtlı profil yok. Ayarlarını kaydederek ilk profilini oluştur.", color = MutedText, fontSize = 11.sp, lineHeight = 16.sp)
+                } else {
+                    profiles.forEach { profile ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(PanelRaised, RoundedCornerShape(13.dp))
+                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                profile,
+                                color = MainText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    ModConfigStore.loadProfile(context, profile)?.let { loaded ->
+                                        onChange(loaded)
+                                        profileMessage = "Profil yüklendi: " + profile
+                                    }
+                                }) {
+                                    Text("YÜKLE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = {
+                                    ModConfigStore.deleteProfile(context, profile)
+                                    profiles = ModConfigStore.listProfiles(context)
+                                    profileMessage = "Profil silindi: " + profile
+                                }) {
+                                    Text("SİL", color = Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         ModGroup(title = "COMBAT / ANTRENMAN") {
             ModRow("Antrenman hedef yardımı", "En yakın botu hedef alır", settings.autoAim) { onChange(settings.copy(autoAim = it)) }
             ModRow("Hasar almama", "Sadece antrenman alanında", settings.trainingInvulnerable) { onChange(settings.copy(trainingInvulnerable = it)) }
