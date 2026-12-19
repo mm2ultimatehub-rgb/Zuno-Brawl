@@ -61,4 +61,20 @@ class ApkArchiveInspectorTest {
             assertTrue(expected.message!!.contains("bulunamadı"))
         }
     }
+    @Test fun reportsDuplicateAndEmptyArchiveWarnings() {
+        val file = File.createTempFile("zuno-empty-", ".apk")
+        ZipOutputStream(file.outputStream()).use { }
+        file.deleteOnExit()
+        val report = ApkArchiveInspector.inspect(file)
+        assertTrue(report.validZip)
+        assertFalse(report.hasManifest)
+        assertEquals(0, report.entryCount)
+        assertTrue(report.warnings.any { it.contains("boş") })
+    }
+
+    @Test fun countsOnlyDexFilesWithExactNames() {
+        val report = ApkArchiveInspector.inspect(zip("AndroidManifest.xml", "classes.dex", "classes2.dex", "not-classes.dex"))
+        assertEquals(2, report.dexFiles)
+    }
+
 }
