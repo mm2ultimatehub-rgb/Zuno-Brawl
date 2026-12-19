@@ -12,7 +12,8 @@ data class ModSettings(
     val showFps: Boolean = true,
     val botDifficulty: Float = 1f,
     val alternateSkin: Boolean = false,
-    val selectedBrawler: String = "nova"
+    val selectedBrawler: String = "nova",
+    val selectedMode: String = "survival"
 )
 
 data class BotSnapshot(val x: Float, val y: Float, val hp: Int, val maxHp: Int)
@@ -29,6 +30,7 @@ data class GameSnapshot(
     val abilityCooldown: Float = 0f,
     val abilityActive: Boolean = false,
     val paused: Boolean = false,
+    val matchWon: Boolean = false,
     val bots: List<BotSnapshot> = emptyList(),
     val bullets: List<BulletSnapshot> = emptyList(),
     val gameOver: Boolean = false
@@ -67,6 +69,7 @@ class GameEngine {
     private var abilityCooldown = 0f
     private var abilityActiveSeconds = 0f
     private var paused = false
+    private var matchWon = false
     private var firing = false
     private var moveX = 0f
     private var moveY = 0f
@@ -76,6 +79,8 @@ class GameEngine {
 
     private val brawler: BrawlerSpec
         get() = BrawlerCatalog.byId(settings.selectedBrawler)
+    private val mode: GameModeSpec
+        get() = GameModeCatalog.byId(settings.selectedMode)
 
     init {
         reset()
@@ -83,8 +88,11 @@ class GameEngine {
 
     fun configure(value: ModSettings) {
         val previousBrawler = settings.selectedBrawler
+        val previousMode = settings.selectedMode
         settings = value.copy(botDifficulty = value.botDifficulty.coerceIn(0.5f, 1.8f))
-        if (previousBrawler != settings.selectedBrawler) {
+        if (previousMode != settings.selectedMode) {
+            reset()
+        } else if (previousBrawler != settings.selectedBrawler) {
             playerHp = brawler.maxHealth
             publish()
         }
@@ -158,6 +166,7 @@ class GameEngine {
         abilityCooldown = 0f
         abilityActiveSeconds = 0f
         paused = false
+        matchWon = false
         firing = false
         moveX = 0f
         moveY = 0f
@@ -171,9 +180,18 @@ class GameEngine {
 
     fun update(deltaSeconds: Float) {
         val dt = deltaSeconds.coerceIn(0f, 0.05f)
-        if (dt <= 0f || paused || playerHp <= 0) return
+        if (dt <= 0f || paused || playerHp <= 0 || matchWon) return
 
         elapsedSeconds += dt
+        val timeLimit = mode.timeLimitSeconds
+        if (timeLimit != null && elapsedSeconds >= timeLimit) {
+            elapsedSeconds = timeLimit.toFloat()
+            matchWon = true
+            firing = false
+            setMove(0f, 0f)
+            publish()
+            return
+        }
         playerCooldown = (playerCooldown - dt).coerceAtLeast(0f)
         abilityCooldown = (abilityCooldown - dt).coerceAtLeast(0f)
         abilityActiveSeconds = (abilityActiveSeconds - dt).coerceAtLeast(0f)
@@ -200,7 +218,7 @@ class GameEngine {
                 bot.y = (bot.y + dy / distance * botSpeed * dt).coerceIn(55f, 1145f)
             }
             bot.fireCooldown -= dt
-            if (distance < 560f && bot.fireCooldown <= 0f) {
+            if (mode.botsAttack && distance < 560f && bot.fireCooldown <= 0f) {
                 bullets.add(Bullet(bot.x, bot.y, dx / distance * 250f, dy / distance * 250f, false))
                 bot.fireCooldown = 1.65f / difficulty
             }
@@ -231,7 +249,7 @@ class GameEngine {
                     }
                 }
             } else if (distanceSquared(playerX, playerY, bullet.x, bullet.y) < 31f * 31f) {
-                if (!settings.trainingInvulnerable && abilityActiveSeconds <= 0f) {
+                if (mode.playerCanTakeDamage && !settings.trainingInvulnerable && abilityActiveSeconds <= 0f) {
                     playerHp = (playerHp - 12).coerceAtLeast(0)
                 }
                 bulletIterator.remove()
@@ -288,9 +306,10 @@ class GameEngine {
             abilityCooldown = abilityCooldown,
             abilityActive = abilityActiveSeconds > 0f,
             paused = paused,
+            matchWon = matchWon,
             bots = bots.map { BotSnapshot(it.x, it.y, it.hp.coerceAtLeast(0), 60) },
             bullets = bullets.map { BulletSnapshot(it.x, it.y, it.playerOwned) },
-            gameOver = playerHp <= 0
+            gameOver = playerHp <= 0 || matchWon
         )
     }
 }
