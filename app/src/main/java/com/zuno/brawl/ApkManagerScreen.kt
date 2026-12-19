@@ -255,17 +255,31 @@ fun ApkManagerScreen() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             busy = true
-            message = "APK cihazda kopyalanıyor ve analiz ediliyor…"
+            message = "Dosya cihazda kopyalanıyor ve analiz ediliyor…"
             scope.launch {
-                val result = runCatching { ApkAnalyzer.importAndAnalyze(context, uri) }
+                var importedBundle: XapkImportResult? = null
+                val result = runCatching {
+                    if (XapkImporter.isXapk(context, uri)) {
+                        importedBundle = XapkImporter.import(context, uri)
+                        ApkAnalyzer.importAndAnalyze(context, Uri.fromFile(importedBundle!!.baseApk))
+                    } else {
+                        ApkAnalyzer.importAndAnalyze(context, uri)
+                    }
+                }
                 result.onSuccess { apk ->
                     records.removeAll { it.sha256 == apk.sha256 }
                     records.add(0, apk)
                     ApkLibrary.save(context, records)
                     selected = apk
-                    message = "APK başarıyla içe aktarıldı ve analiz edildi."
+                    val bundle = importedBundle
+                    message = if (bundle == null) {
+                        "APK başarıyla içe aktarıldı ve analiz edildi."
+                    } else {
+                        "XAPK içe aktarıldı. Ana APK analiz edildi; ${bundle.splitApkCount} split APK ve ${bundle.obbCount} OBB dosyası yerel pakette saklandı. Çoklu APK/OBB kurulumu henüz etkin değil."
+                    }
                 }.onFailure { error ->
-                    message = error.message ?: "APK işlenirken bilinmeyen bir hata oluştu."
+                    importedBundle?.bundleDirectory?.deleteRecursively()
+                    message = error.message ?: "Dosya işlenirken bilinmeyen bir hata oluştu."
                 }
                 busy = false
             }
@@ -297,14 +311,14 @@ fun ApkManagerScreen() {
         Text("Dosyalar cihazında işlenir. APK içeriği sunucuya veya GitHub'a yüklenmez.", color = Color(0xFF84A0A0), fontSize = 12.sp, lineHeight = 18.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF102124)), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("APK İÇE AKTAR", color = Color(0xFFA3F0F0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("Android dosya seçicisinden bir APK seç. Manager dosyayı özel alanına kopyalar, SHA-256 özetini hesaplar ve manifest bilgilerini okur.", color = Color(0xFF84A0A0), fontSize = 12.sp, lineHeight = 18.sp)
+                Text("APK / XAPK İÇE AKTAR", color = Color(0xFFA3F0F0), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("APK veya XAPK seç. XAPK içindeki ana APK analiz edilir; split APK ve OBB verileri güvenli biçimde yerel pakette saklanır.", color = Color(0xFF84A0A0), fontSize = 12.sp, lineHeight = 18.sp)
                 Button(
-                    onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*")) },
+                    onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream", "*/*")) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA3F0F0), contentColor = Color(0xFF081416))
-                ) { Text("APK DOSYASI SEÇ", fontWeight = FontWeight.Black) }
+                ) { Text("APK / XAPK DOSYASI SEÇ", fontWeight = FontWeight.Black) }
                 if (busy) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = Color(0xFFA3F0F0), modifier = Modifier.height(20.dp))
                     Text("Dosya analiz ediliyor…", color = Color(0xFFA3F0F0), fontSize = 12.sp)
