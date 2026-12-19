@@ -13,7 +13,8 @@ data class ModSettings(
     val botDifficulty: Float = 1f,
     val alternateSkin: Boolean = false,
     val selectedBrawler: String = "nova",
-    val selectedMode: String = "survival"
+    val selectedMode: String = "survival",
+    val selectedMap: String = "yard"
 )
 
 data class BotSnapshot(val x: Float, val y: Float, val hp: Int, val maxHp: Int)
@@ -81,6 +82,8 @@ class GameEngine {
         get() = BrawlerCatalog.byId(settings.selectedBrawler)
     private val mode: GameModeSpec
         get() = GameModeCatalog.byId(settings.selectedMode)
+    private val arena: ArenaMapSpec
+        get() = ArenaMapCatalog.byId(settings.selectedMap)
 
     init {
         reset()
@@ -89,8 +92,9 @@ class GameEngine {
     fun configure(value: ModSettings) {
         val previousBrawler = settings.selectedBrawler
         val previousMode = settings.selectedMode
+        val previousMap = settings.selectedMap
         settings = value.copy(botDifficulty = value.botDifficulty.coerceIn(0.5f, 1.8f))
-        if (previousMode != settings.selectedMode || previousBrawler != settings.selectedBrawler) {
+        if (previousMode != settings.selectedMode || previousMap != settings.selectedMap || previousBrawler != settings.selectedBrawler) {
             reset()
         }
     }
@@ -129,8 +133,10 @@ class GameEngine {
         abilityActiveSeconds = when (brawler.id) {
             "nova" -> {
                 val length = sqrt(facingX * facingX + facingY * facingY).coerceAtLeast(1f)
-                playerX = (playerX + facingX / length * 175f).coerceIn(65f, 935f)
-                playerY = (playerY + facingY / length * 175f).coerceIn(65f, 1135f)
+                val dashX = (playerX + facingX / length * 175f).coerceIn(65f, 935f)
+                val dashY = (playerY + facingY / length * 175f).coerceIn(65f, 1135f)
+                if (!isBlocked(dashX, playerY, 28f)) playerX = dashX
+                if (!isBlocked(playerX, dashY, 28f)) playerY = dashY
                 0.48f
             }
             "bront" -> 1.45f
@@ -194,8 +200,10 @@ class GameEngine {
         abilityActiveSeconds = (abilityActiveSeconds - dt).coerceAtLeast(0f)
 
         val movementLength = sqrt(moveX * moveX + moveY * moveY).coerceAtLeast(1f)
-        playerX = (playerX + moveX / movementLength * brawler.moveSpeed * dt).coerceIn(65f, 935f)
-        playerY = (playerY + moveY / movementLength * brawler.moveSpeed * dt).coerceIn(65f, 1135f)
+        val nextPlayerX = (playerX + moveX / movementLength * brawler.moveSpeed * dt).coerceIn(65f, 935f)
+        val nextPlayerY = (playerY + moveY / movementLength * brawler.moveSpeed * dt).coerceIn(65f, 1135f)
+        if (!isBlocked(nextPlayerX, playerY, 28f)) playerX = nextPlayerX
+        if (!isBlocked(playerX, nextPlayerY, 28f)) playerY = nextPlayerY
 
         if (firing && playerCooldown <= 0f) {
             shootPlayerBullet()
@@ -211,8 +219,10 @@ class GameEngine {
             val distance = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
             if (distance > 145f) {
                 val botSpeed = 74f * difficulty
-                bot.x = (bot.x + dx / distance * botSpeed * dt).coerceIn(55f, 945f)
-                bot.y = (bot.y + dy / distance * botSpeed * dt).coerceIn(55f, 1145f)
+                val nextBotX = (bot.x + dx / distance * botSpeed * dt).coerceIn(55f, 945f)
+                val nextBotY = (bot.y + dy / distance * botSpeed * dt).coerceIn(55f, 1145f)
+                if (!isBlocked(nextBotX, bot.y, 25f)) bot.x = nextBotX
+                if (!isBlocked(bot.x, nextBotY, 25f)) bot.y = nextBotY
             }
             bot.fireCooldown -= dt
             if (mode.botsAttack && distance < 560f && bot.fireCooldown <= 0f) {
@@ -227,7 +237,7 @@ class GameEngine {
             bullet.x += bullet.vx * dt
             bullet.y += bullet.vy * dt
             bullet.life -= dt
-            if (bullet.life <= 0f || bullet.x < 0f || bullet.x > 1000f || bullet.y < 0f || bullet.y > 1200f) {
+            if (bullet.life <= 0f || bullet.x < 0f || bullet.x > 1000f || bullet.y < 0f || bullet.y > 1200f || isBlocked(bullet.x, bullet.y, 5f)) {
                 bulletIterator.remove()
                 continue
             }
@@ -269,19 +279,36 @@ class GameEngine {
     }
 
     private fun spawnBot() {
-        val edge = Random.nextInt(4)
-        val x = when (edge) {
-            0 -> Random.nextFloat() * 800f + 100f
-            1 -> 80f
-            2 -> 920f
-            else -> Random.nextFloat() * 800f + 100f
+        var spawn: Pair<Float, Float>? = null
+        repeat(30) {
+            if (spawn != null) return@repeat
+            val edge = Random.nextInt(4)
+            val x = when (edge) {
+                0, 3 -> Random.nextFloat() * 800f + 100f
+                1 -> 80f
+                else -> 920f
+            }
+            val y = when (edge) {
+                0 -> 90f
+                1, 2 -> Random.nextFloat() * 850f + 160f
+                else -> 1110f
+            }
+            if (!isBlocked(x, y, 28f) && distanceSquared(playerX, playerY, x, y) > 150f * 150f) {
+                spawn = x to y
+            }
         }
-        val y = when (edge) {
-            0 -> 90f
-            1, 2 -> Random.nextFloat() * 850f + 160f
-            else -> 1110f
+        val safeSpawn = spawn ?: listOf(80f to 90f, 920f to 90f, 80f to 1110f, 920f to 1110f)
+            .firstOrNull { !isBlocked(it.first, it.second, 28f) } ?: (80f to 90f)
+        bots.add(Bot(safeSpawn.first, safeSpawn.second))
+    }
+
+    private fun isBlocked(x: Float, y: Float, radius: Float): Boolean {
+        return arena.obstacles.any { obstacle ->
+            x + radius > obstacle.x &&
+                x - radius < obstacle.x + obstacle.width &&
+                y + radius > obstacle.y &&
+                y - radius < obstacle.y + obstacle.height
         }
-        bots.add(Bot(x, y))
     }
 
     private fun distanceSquared(ax: Float, ay: Float, bx: Float, by: Float): Float {
