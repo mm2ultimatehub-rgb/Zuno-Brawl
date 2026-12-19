@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipFile
 
@@ -25,6 +24,8 @@ object XapkImporter {
     private const val MAX_ENTRIES = 50_000
     private const val MAX_TOTAL_UNCOMPRESSED = 12L * 1024L * 1024L * 1024L
     private const val BUFFER_SIZE = 256 * 1024
+
+    fun isXapk(context: Context, uri: Uri): Boolean = displayName(context, uri).endsWith(".xapk", ignoreCase = true)
 
     fun import(context: Context, uri: Uri): XapkImportResult {
         val name = displayName(context, uri)
@@ -48,6 +49,7 @@ object XapkImporter {
             var splitCount = 0
             var obbCount = 0
             var otherCount = 0
+            val extractedPaths = HashSet<String>()
             val payloadRoot = File(bundle, "payload").apply { mkdirs() }
 
             ZipFile(archive).use { zip ->
@@ -63,6 +65,7 @@ object XapkImporter {
                         !normalized.split('/').any { it.isBlank() || it == "." || it == ".." } &&
                         !normalized.contains(':')) { "XAPK içinde güvenli olmayan dosya yolu bulundu." }
 
+                    require(extractedPaths.add(normalized)) { "XAPK içinde aynı dosya yolu birden fazla kez bulunuyor." }
                     val lower = normalized.lowercase()
                     val isApk = lower.endsWith(".apk")
                     val isObb = lower.startsWith("android/obb/") && lower.endsWith(".obb")
@@ -81,9 +84,22 @@ object XapkImporter {
                     check(destination.canonicalPath.startsWith(payloadRoot.canonicalPath + File.separator)) {
                         "XAPK dosya yolu arşiv klasörünün dışına çıkıyor."
                     }
-                    check(destination.parentFile?.mkdirs() != false) { "XAPK alt klasörü oluşturulamadı." }
+                    val parent = destination.parentFile ?: error("XAPK hedef klasörü geçersiz.")
+                    check(parent.mkdirs() || parent.isDirectory) { "XAPK alt klasörü oluşturulamadı." }
+                    var entryCopied = 0L
                     zip.getInputStream(entry).use { input ->
-                        destination.outputStream().buffered().use { output -> input.copyTo(output, BUFFER_SIZE) }
+                        destination.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(BUFFER_SIZE)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                entryCopied = Math.addExact(entryCopied, count.toLong())
+                                total = Math.addExact(total, count.toLong())
+                                require(total <= MAX_TOTAL_UNCOMPRESSED) { "XAPK açılmış toplam boyut sınırını aşıyor." }
+                                output.write(buffer, 0, count)
+                            }
+                        }
                     }
 
                     if (isApk) {
@@ -100,6 +116,7 @@ object XapkImporter {
             }
             val resolvedBase = baseApk ?: error("XAPK içinde APK dosyası bulunamadı.")
             require(resolvedBase.length() > 0L) { "XAPK içindeki APK dosyası boş." }
+            val sourceSize = archive.length()
             archive.delete()
             return XapkImportResult(
                 baseApk = resolvedBase,
@@ -107,7 +124,7 @@ object XapkImporter {
                 splitApkCount = splitCount,
                 obbCount = obbCount,
                 otherEntryCount = otherCount,
-                sourceSizeBytes = archive.length()
+                sourceSizeBytes = sourceSize
             )
         } catch (error: Throwable) {
             bundle.deleteRecursively()
