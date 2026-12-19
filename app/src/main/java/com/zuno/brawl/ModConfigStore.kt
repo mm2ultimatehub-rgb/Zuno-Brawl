@@ -110,7 +110,13 @@ internal object ModConfigStore {
     fun reset(context: Context): ModSettings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .clear()
+            .remove(AUTO_AIM)
+            .remove(HITBOXES)
+            .remove(INVULNERABLE)
+            .remove(FPS)
+            .remove(BOT_DIFFICULTY)
+            .remove(ALT_SKIN)
+            .remove(SELECTED_BRAWLER)
             .apply()
         return ModSettings()
     }
