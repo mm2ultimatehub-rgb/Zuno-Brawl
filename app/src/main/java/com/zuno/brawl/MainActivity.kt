@@ -137,7 +137,9 @@ private fun ZunoApp() {
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = { AppHeader() }
     ) { padding ->
-        ApkManagerScreen()
+        Box(modifier = Modifier.padding(padding)) {
+            ApkManagerScreen()
+        }
     }
 }
 
