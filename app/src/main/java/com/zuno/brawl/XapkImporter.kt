@@ -61,7 +61,7 @@ object XapkImporter {
                     require(entriesSeen <= MAX_ENTRIES) { "XAPK içinde izin verilen dosya sayısı aşıldı." }
                     if (entry.isDirectory) continue
 
-                    val normalized = entry.name.replace('\\\\', '/')
+                    val normalized = entry.name.replace('\\', '/')
                     require(!normalized.startsWith("/") &&
                         !normalized.split('/').any { it.isBlank() || it == "." || it == ".." } &&
                         !normalized.contains(':')) { "XAPK içinde güvenli olmayan dosya yolu bulundu." }
