@@ -386,33 +386,41 @@ fun ApkManagerScreen() {
                             if (!source.isFile) {
                                 message = "APK dosyası artık kitaplıkta bulunmuyor."
                             } else {
-                                runCatching {
-                                    val currentHash = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
-                                        .joinToString("") { byte -> "%02X".format(byte) }
-                                    check(currentHash.equals(apk.sha256, ignoreCase = true)) {
-                                        "APK dosyası içe aktarıldıktan sonra değişmiş. Güvenlik için kurulum durduruldu."
+                                busy = true
+                                scope.launch {
+                                    val verification = runCatching {
+                                        withContext(Dispatchers.IO) { sha256File(source) }
                                     }
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                        !context.packageManager.canRequestPackageInstalls()
-                                    ) {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-                                        )
-                                        message = "Bu uygulama için bilinmeyen kaynaklardan yükleme iznini aç, sonra tekrar Kur'a dokun."
-                                    } else {
-                                        val contentUri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.files",
-                                            source
-                                        )
-                                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(contentUri, "application/vnd.android.package-archive")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    verification.onSuccess { currentHash ->
+                                        if (!currentHash.equals(apk.sha256, ignoreCase = true)) {
+                                            message = "APK dosyası içe aktarıldıktan sonra değişmiş. Güvenlik için kurulum durduruldu."
+                                        } else {
+                                            runCatching {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                                    !context.packageManager.canRequestPackageInstalls()
+                                                ) {
+                                                    context.startActivity(
+                                                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                                    )
+                                                    message = "Bu uygulama için bilinmeyen kaynaklardan yükleme iznini aç, sonra tekrar Kur'a dokun."
+                                                } else {
+                                                    val contentUri = FileProvider.getUriForFile(
+                                                        context,
+                                                        "${context.packageName}.files",
+                                                        source
+                                                    )
+                                                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(contentUri, "application/vnd.android.package-archive")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(installIntent)
+                                                    message = "Android paket yükleyicisi açıldı. Kurulumu sistem ekranından tamamla."
+                                                }
+                                            }.onFailure { message = it.message ?: "Kurulum başlatılamadı." }
                                         }
-                                        context.startActivity(installIntent)
-                                        message = "Android paket yükleyicisi açıldı. Kurulumu sistem ekranından tamamla."
-                                    }
-                                }.onFailure { message = it.message ?: "Kurulum başlatılamadı." }
+                                    }.onFailure { message = it.message ?: "APK doğrulanamadı." }
+                                    busy = false
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -476,4 +484,17 @@ private fun formatApkSize(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
     bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
     else -> "$bytes B"
+}
+
+private fun sha256File(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(256 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count > 0) digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> "%02X".format(byte) }
 }
