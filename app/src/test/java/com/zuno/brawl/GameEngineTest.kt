@@ -126,4 +126,41 @@ class GameEngineTest {
         assertFalse(GameModeCatalog.byId("target_range").botsAttack)
     }
 
+    @Test
+    fun changingArenaMapStartsANewRound() {
+        val engine = GameEngine()
+        val previousMatch = engine.state.value.matchId
+        engine.update(0.05f)
+        engine.configure(ModSettings(selectedMap = "rift"))
+        assertTrue(engine.state.value.matchId != previousMatch)
+        assertEquals(0f, engine.state.value.elapsedSeconds, 0.0001f)
+        assertEquals(95, engine.state.value.playerHp)
+    }
+
+    @Test
+    fun arenaCatalogHasThreeMapsWithObstacleData() {
+        assertEquals(3, ArenaMapCatalog.all.map { it.id }.toSet().size)
+        assertTrue(ArenaMapCatalog.all.all { it.obstacles.isNotEmpty() })
+    }
+
+    @Test
+    fun novaDashStopsAtObstacleInsteadOfFailingCompletely() {
+        val engine = GameEngine()
+        val startY = engine.state.value.playerY
+        assertTrue(engine.triggerAbility())
+        assertTrue(engine.state.value.playerY < startY)
+        assertTrue(engine.state.value.playerY > 650f)
+    }
+
+    @Test
+    fun completedMatchRejectsFurtherAttacksAndAbilities() {
+        val engine = GameEngine()
+        engine.configure(ModSettings(selectedMode = "time_attack", trainingInvulnerable = true))
+        repeat(1900) { engine.update(0.05f) }
+        assertTrue(engine.state.value.matchWon)
+        assertFalse(engine.triggerAbility())
+        engine.setFiring(true)
+        assertEquals(0, engine.state.value.bullets.count { it.playerOwned })
+    }
+
 }

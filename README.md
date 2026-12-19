@@ -7,11 +7,12 @@ This repository is **not** a patcher for the official Brawl Stars app. It will n
 ## Current repository state
 
 - Native Android app using Kotlin and Jetpack Compose.
-- Original offline arena with bot opponents and three playable Zuno characters: NOVA, BRONT and PULSE.
+- Original offline arena with bot opponents, three selectable Zuno characters (NOVA, BRONT and PULSE), three game modes (Survival, Time Attack and Target Range) and three obstacle-based maps (Turquoise Yard, Rusty Foundry and Crystal Rift).
 - Character-specific health, movement, attack values and special abilities.
 - In-match Quick Menu with pause/resume, local practice controls and saved profiles.
 - Persistent local practice settings, named configuration profiles and match statistics.
 - Live update-loop FPS, match timer, score and elimination HUD.
+- Map-aware movement and projectile collision, plus obstacle-aware bot movement and character dash.
 - Dark turquoise Zuno visual identity.
 
 The app is now a more complete **offline vertical slice**, but it is still not a Tale Stars-compatible client, official Brawl Stars patch, or online multiplayer product.

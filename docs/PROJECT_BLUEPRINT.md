@@ -102,3 +102,12 @@ Still required before calling the full product complete:
 - Two-client server-authoritative multiplayer, matchmaking, party rooms and reconnect handling.
 - Network/security/load tests and device-level gameplay QA.
 - Release signing configuration in GitHub Actions secrets before production-signed APK output is available.
+
+
+### Offline arena expansion — 2026-12-19
+- Three original characters with separate health, movement, projectile and ability values.
+- Three local modes with implemented rules: survival, 90-second time attack, and non-damaging target range.
+- Three original arena layouts with map-specific obstacles affecting player movement, bot movement, projectiles and dash movement.
+- Local settings and profiles persist character, mode and map selections.
+- Practice match results are recorded locally with a match identifier to avoid duplicate writes.
+- Automated tests cover mode completion, target range safety, character abilities, pause behavior and map selection.

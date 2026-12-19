@@ -110,7 +110,7 @@ class GameEngine {
     }
 
     fun setFiring(value: Boolean) {
-        firing = value && !paused
+        firing = value && !paused && !matchWon && playerHp > 0
     }
 
     fun setPaused(value: Boolean) {
@@ -127,16 +127,22 @@ class GameEngine {
      * Returns false while the ability is cooling down or the round has ended.
      */
     fun triggerAbility(): Boolean {
-        if (paused || playerHp <= 0 || abilityCooldown > 0f) return false
+        if (paused || matchWon || playerHp <= 0 || abilityCooldown > 0f) return false
 
         abilityCooldown = brawler.abilityCooldown
         abilityActiveSeconds = when (brawler.id) {
             "nova" -> {
                 val length = sqrt(facingX * facingX + facingY * facingY).coerceAtLeast(1f)
-                val dashX = (playerX + facingX / length * 175f).coerceIn(65f, 935f)
-                val dashY = (playerY + facingY / length * 175f).coerceIn(65f, 1135f)
-                if (!isBlocked(dashX, playerY, 28f)) playerX = dashX
-                if (!isBlocked(playerX, dashY, 28f)) playerY = dashY
+                val directionX = facingX / length
+                val directionY = facingY / length
+                val dashSteps = 18
+                for (step in 0 until dashSteps) {
+                    val nextX = (playerX + directionX * 10f).coerceIn(65f, 935f)
+                    val nextY = (playerY + directionY * 10f).coerceIn(65f, 1135f)
+                    if (isBlocked(nextX, nextY, 28f)) break
+                    playerX = nextX
+                    playerY = nextY
+                }
                 0.48f
             }
             "bront" -> 1.45f
