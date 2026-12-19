@@ -17,6 +17,7 @@ internal object ModConfigStore {
     private const val FPS = "visual_fps"
     private const val BOT_DIFFICULTY = "bot_difficulty"
     private const val ALT_SKIN = "alternate_training_skin"
+    private const val SELECTED_BRAWLER = "selected_brawler"
     private const val PROFILE_NAMES = "saved_practice_profiles"
 
     fun listProfiles(context: Context): List<String> {
@@ -41,6 +42,7 @@ internal object ModConfigStore {
             .putBoolean(profileKey(name, FPS), settings.showFps)
             .putFloat(profileKey(name, BOT_DIFFICULTY), settings.botDifficulty.coerceIn(0.5f, 1.8f))
             .putBoolean(profileKey(name, ALT_SKIN), settings.alternateSkin)
+            .putString(profileKey(name, SELECTED_BRAWLER), settings.selectedBrawler)
             .putStringSet(PROFILE_NAMES, names)
             .apply()
         return true
@@ -55,7 +57,8 @@ internal object ModConfigStore {
             trainingInvulnerable = prefs.getBoolean(profileKey(name, INVULNERABLE), false),
             showFps = prefs.getBoolean(profileKey(name, FPS), true),
             botDifficulty = prefs.getFloat(profileKey(name, BOT_DIFFICULTY), 1f).coerceIn(0.5f, 1.8f),
-            alternateSkin = prefs.getBoolean(profileKey(name, ALT_SKIN), false)
+            alternateSkin = prefs.getBoolean(profileKey(name, ALT_SKIN), false),
+            selectedBrawler = prefs.getString(profileKey(name, SELECTED_BRAWLER), "nova") ?: "nova"
         )
     }
 
@@ -71,6 +74,7 @@ internal object ModConfigStore {
             .remove(profileKey(name, FPS))
             .remove(profileKey(name, BOT_DIFFICULTY))
             .remove(profileKey(name, ALT_SKIN))
+            .remove(profileKey(name, SELECTED_BRAWLER))
             .putStringSet(PROFILE_NAMES, names)
             .apply()
     }
@@ -85,7 +89,8 @@ internal object ModConfigStore {
             trainingInvulnerable = prefs.getBoolean(INVULNERABLE, false),
             showFps = prefs.getBoolean(FPS, true),
             botDifficulty = prefs.getFloat(BOT_DIFFICULTY, 1f).coerceIn(0.5f, 1.8f),
-            alternateSkin = prefs.getBoolean(ALT_SKIN, false)
+            alternateSkin = prefs.getBoolean(ALT_SKIN, false),
+            selectedBrawler = prefs.getString(SELECTED_BRAWLER, "nova") ?: "nova"
         )
     }
 
@@ -98,6 +103,7 @@ internal object ModConfigStore {
             .putBoolean(FPS, settings.showFps)
             .putFloat(BOT_DIFFICULTY, settings.botDifficulty.coerceIn(0.5f, 1.8f))
             .putBoolean(ALT_SKIN, settings.alternateSkin)
+            .putString(SELECTED_BRAWLER, settings.selectedBrawler)
             .apply()
     }
 
